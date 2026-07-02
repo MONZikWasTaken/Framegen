@@ -3,21 +3,25 @@ import { toInput, fromOutput } from './rife_prepost.js';
 // Fixed-shape models (engine size = padded to /32). Lower res = proportionally faster.
 // Quality tiers (see docs/phase5_ablation.md):
 //   full    - the whole net
-//   fastest - 2-block model: ~4x on webgpu,
-// Measured webgpu p50 (4060 Ti): 720p full=1957 / 480p full=1064 / 480p fastest=~250ms.
+//   turbo   - 1-block model: ~9x on webgpu, half the nodes
+//             real-time), 480p=57ms, 720p=120ms.
+// Measured webgpu p50 (4060 Ti): 720p full=1957 / 480p fastest=~250 / 360p turbo=84ms.
 export const MODELS = {
   '720': { ew: 1280, eh: 736, maxw: 1280, maxh: 720, files: {
     full: '/assets/rife_lite_inlined.onnx',
     fast: '/assets/rife_lite_720p_noref.onnx',
-    fastest: '/assets/rife_lite_720p_2blk_noref_lite.onnx' } },
+    fastest: '/assets/rife_lite_720p_2blk_noref_lite.onnx',
+    turbo: '/assets/rife_lite_720p_1blk_s4_lite1b.onnx' } },
   '480': { ew: 864, eh: 480, maxw: 854, maxh: 480, files: {
     full: '/assets/rife_lite_480x854.onnx',
     fast: '/assets/rife_lite_480p_noref.onnx',
-    fastest: '/assets/rife_lite_480p_2blk_noref_lite.onnx' } },
+    fastest: '/assets/rife_lite_480p_2blk_noref_lite.onnx',
+    turbo: '/assets/rife_lite_480p_1blk_s4_lite1b.onnx' } },
   '360': { ew: 640, eh: 384, maxw: 640, maxh: 360, files: {
     full: '/assets/rife_lite_360x640.onnx',
     fast: '/assets/rife_lite_360p_noref.onnx',
-    fastest: '/assets/rife_lite_360p_2blk_noref_lite.onnx' } },
+    fastest: '/assets/rife_lite_360p_2blk_noref_lite.onnx',
+    turbo: '/assets/rife_lite_360p_1blk_s4_lite1b.onnx' } },
 };
 
 // 'webnn' -> DirectML on Windows (fuses the graph; ~3.5x over the WebGPU EP, but needs the
