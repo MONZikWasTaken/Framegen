@@ -33,6 +33,11 @@ is structural — WGSL has no tensor-core access yet (waiting on
 
 |---|---|---|---|---|
 
+The t-factored model splits the network into a timestep-free trunk (run once
+per frame pair) and a tiny FiLM(t) head (run per interpolated frame): at 6x a
+mid costs ~2 ms instead of a full 8 ms pass (~2.4x), and it scores HIGHER than
+plain slim at every timestep (t=0.25: 37.08 vs 36.86 dB on stride-4 pairs).
+
 All models keep **arbitrary timestep** (t = k/n for 2×–6× factors) — trained
 with stride-4 ground-truth samples, not just t=0.5. Plus **TinySR**: a 26 KB
 residual 2× upscaler (+1.1 dB over bilinear) applied to interpolated frames.
