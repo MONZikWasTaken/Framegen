@@ -38,7 +38,7 @@ yet (waiting on `subgroup-matrix` shipping in Chrome).
 The t-factored model splits the network into a timestep-free trunk (run once
 per frame pair) and a tiny FiLM(t) head (run per interpolated frame): at 6x a
 mid costs ~2 ms instead of a full 8 ms pass (~2.4x), and it scores HIGHER than
-plain slim at every timestep (t=0.25: 37.08 vs 36.86 dB on stride-4 pairs).
+plain slim at every timestep (t=0.25: 37.56 vs 36.86 dB on stride-4 pairs).
 tfact2 adds a quarter-res refine head (occlusion repair) on top and ships as
 the extension default since v0.5.0.
 
