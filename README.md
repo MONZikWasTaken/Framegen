@@ -93,4 +93,9 @@ from any movies you have locally.
 
 ## License
 
-Code is MIT (see `LICENSE`). **Model weights** are distributed for
+Code is **AGPLv3** (see `LICENSE`): free to use, study, modify and
+redistribute — but any distributed or network-served fork must publish its
+source under the same terms. Chosen deliberately so the project can never be
+swallowed into a closed paid product.
+
+**Model weights** are distributed separately for non-commercial
