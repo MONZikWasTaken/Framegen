@@ -42,6 +42,11 @@ plain slim at every timestep (t=0.25: 37.56 vs 36.86 dB on stride-4 pairs).
 tfact2 adds a quarter-res refine head (occlusion repair) on top and ships as
 the extension default since v0.5.0.
 
+It matches-or-beats the tfact2 default (summed PSNR 75.43 vs 75.38) at
+two-thirds the trunk width: the full 2x cycle drops from 3.05 to 2.57 ms at
+480p and from 5.51 to 3.75 ms at 720p on the reference GPU. Switchable in the
+extension's model selector.
+
 All models keep **arbitrary timestep** (t = k/n for 2×-6× factors) - trained
 with stride-4 ground-truth samples, not just t=0.5. Plus **TinySR**: a 26 KB
 residual 2× upscaler (+1.1 dB over bilinear) applied to interpolated frames.
