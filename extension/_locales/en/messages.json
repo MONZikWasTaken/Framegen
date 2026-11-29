@@ -716,6 +716,24 @@
   "quality_ultra": {
     "message": "Ultra · 1080p"
   },
+  "max_res": {
+    "message": "Maximum output resolution"
+  },
+  "max_res_hint": {
+    "message": "The largest picture Framegen draws. Above it the browser stretches the picture to the player. Raise it on a 1440p or 4K screen for video of that resolution: a 4K picture takes about four times the video memory and GPU time of 1080p. Upscaling a 1080p video to 4K is much heavier still and can halve the frame rate on a mid-range GPU."
+  },
+  "max_res_short_hint": {
+    "message": "Largest picture drawn"
+  },
+  "max_res_1080": {
+    "message": "1080p · default"
+  },
+  "max_res_1440": {
+    "message": "1440p · 2K"
+  },
+  "max_res_2160": {
+    "message": "2160p · 4K"
+  },
   "auto_start": {
     "message": "Auto-start on playback"
   },

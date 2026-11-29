@@ -716,6 +716,24 @@
   "quality_ultra": {
     "message": "超高 · 1080p"
   },
+  "max_res": {
+    "message": "最大输出分辨率"
+  },
+  "max_res_hint": {
+    "message": "Framegen 绘制的最大画面尺寸。超过时由浏览器将画面拉伸到播放器大小。在 1440p 或 4K 屏幕上观看同分辨率视频时可调高：4K 画面占用的显存和 GPU 时间约为 1080p 的四倍。将 1080p 视频超分到 4K 的负担更重，在中端显卡上帧率可能减半。"
+  },
+  "max_res_short_hint": {
+    "message": "绘制的最大画面"
+  },
+  "max_res_1080": {
+    "message": "1080p · 默认"
+  },
+  "max_res_1440": {
+    "message": "1440p · 2K"
+  },
+  "max_res_2160": {
+    "message": "2160p · 4K"
+  },
   "auto_start": {
     "message": "播放时自动开启"
   },

@@ -15,6 +15,7 @@ const customSettings = Object.freeze({
   anime: false,
   debug: true,
   res: 1080,
+  maxRes: 2160,
   hoverReveal: false,
   compare: true,
   fg: false,

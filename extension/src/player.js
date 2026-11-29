@@ -37,7 +37,7 @@ function planWarning(plan, message = t) {
   return plan.warning;
 }
 
-export const STREAM_KEYS = ['res', 'anime', 'periodicRepair', 'cadenceSmoothing', 'guard', 'renderCubic', 'sr'];
+export const STREAM_KEYS = ['res', 'maxRes', 'anime', 'periodicRepair', 'cadenceSmoothing', 'guard', 'renderCubic', 'sr'];
 export const PACER_KEYS = ['factor', 'targetFps', 'fpsLimit', 'limitToDisplay', 'fillDisplay', 'motionAdaptive', 'anime', 'cadenceSmoothing', 'periodicRepair'];
 export const PRESENT_KEYS = ['hdr', 'sharpness', 'pictureMode'];
 export const MODE_KEYS = ['fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'compare'];
@@ -388,14 +388,24 @@ export class Player {
   // ---------- pool size ----------
   // Presentation-sized pools for the sharp full-resolution render; with the upscaler active and a genuinely smaller
   // source, the native pixels, so it gets real low-resolution input instead of a frame already enlarged to the canvas.
+  maxDims() {
+    return this.cfg.maxRes === 2160 ? [3840, 2160] : this.cfg.maxRes === 1440 ? [2560, 1440] : [1920, 1080];
+  }
+
   wantedPoolDims() {
     const v = this.video;
     const fw = v.videoWidth, fh = v.videoHeight;
-    const s = Math.min(1, 1920 / fw, 1080 / fh);
+    const [maxW, maxH] = this.maxDims();
+    const s = Math.min(1, maxW / fw, maxH / fh);
     const sw = Math.round(fw * s), sh = Math.round(fh * s);
     const ow = this.overlay.width, oh = this.overlay.height;
     if (this.wantsUpscale() && this.backend.f16 && Upscaler.needed(sw, sh, ow, oh)) return [sw, sh];
-    if (ow && oh) return [ow, oh];
+    if (ow && oh) {
+      // Above 1920x1080 the pool is no larger than the source: a 1080p video in a 4K canvas took a 4K pool, four
+      // times the memory and three times the render time for a picture the canvas scales just as well.
+      const k = Math.min(1, Math.max(sw / ow, sh / oh, Math.min(1920 / ow, 1080 / oh)));
+      return [Math.round(ow * k), Math.round(oh * k)];
+    }
     return [sw, sh];
   }
 
@@ -832,7 +842,8 @@ export class Player {
   }
 
   layoutOverlay(rect) {
-    const changed = this.overlay.position(this.video, rect, { needsCanvas: this.needsCanvas(), debug: this.cfg.debug });
+    const [maxWidth, maxHeight] = this.maxDims();
+    const changed = this.overlay.position(this.video, rect, { needsCanvas: this.needsCanvas(), debug: this.cfg.debug, maxWidth, maxHeight });
     if (changed && this.running) this.resetPipeline('canvas geometry', false);
     this.subtitles.sync({ active: this.cfg.subtitleOverlay && this.running && this.needsCanvas() && !!this.video,
       video: this.video, canvas: this.overlay.canvas, canvasVisible: this.overlay.fitSupported && this.overlay.visible });
@@ -865,8 +876,9 @@ export class Player {
     if (changed.has('showFps') || changed.has('debug')) this.notices.hudVisible(this.running && (this.cfg.debug || this.cfg.showFps));
     if (changed.has('showWarnings') && !this.cfg.showWarnings) this.notices.hideWarnings();
     if (changed.has('showWatermark') && !this.cfg.showWatermark) this.notices.watermark.style.display = 'none';
+    if (changed.has('maxRes') && this.running) this.layoutOverlay(null);
     if (changed.has('subtitleOverlay')) this.layoutOverlay(null);
-    if (has(MODE_KEYS)) this.redrawPaused();
+    if (has(MODE_KEYS) || changed.has('maxRes')) this.redrawPaused();
   }
 
   // A paused video delivers no frames, so a new look would not show until playback resumed.
