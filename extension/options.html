@@ -73,6 +73,14 @@
 
           <div class="setting-row">
             <div class="setting-copy">
+              <label for="autoStart" data-i18n="auto_start">Auto-start on playback</label>
+              <p id="autoStartHint" data-i18n="auto_start_hint">Starts Framegen by itself on a video you are watching: playing with sound, at player size, a minute or longer, or a live stream. Ads, muted previews, floating players, calls and DRM streams are left alone. Turning Framegen off on a video keeps it off there.</p>
+            </div>
+            <input id="autoStart" name="autoStart" class="switch" type="checkbox" aria-describedby="autoStartHint">
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
               <label for="factor" data-i18n="output_rate">Output rate</label>
               <p id="factorHint" data-i18n="output_hint">Auto picks the smoothest rate your display and GPU can hold.</p>
             </div>
