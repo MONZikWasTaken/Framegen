@@ -43,7 +43,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   limitToDisplay: true,
   motionAdaptive: true,
   periodicRepair: true,
-  cadenceSmoothing: false,
+  cadenceSmoothing: true,
   renderCubic: true,
 });
 const LEGACY_CURRENT_PROFILE = Object.freeze({
