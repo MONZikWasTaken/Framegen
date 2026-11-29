@@ -18,6 +18,7 @@ const customSettings = Object.freeze({
   hoverReveal: false,
   compare: true,
   fg: false,
+  autoStart: false,
   sr: true,
   hdr: true,
   sharpness: 0,

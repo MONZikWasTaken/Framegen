@@ -715,5 +715,14 @@
   },
   "quality_ultra": {
     "message": "超高 · 1080p"
+  },
+  "auto_start": {
+    "message": "播放时自动开启"
+  },
+  "auto_start_hint": {
+    "message": "在您正在观看的视频上自动启动 Framegen：有声音、以播放器尺寸播放、时长一分钟以上的视频或直播。广告、静音预览、悬浮小窗、通话和 DRM 视频不会自动启动。在某个视频上关闭 Framegen 后，该视频将保持关闭。"
+  },
+  "auto_start_short_hint": {
+    "message": "视频开始播放时自动启用"
   }
 }

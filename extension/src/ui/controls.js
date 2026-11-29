@@ -597,6 +597,8 @@ export class Controls {
       <div class="fc-divider"></div>
       <label class="fc-row"><span><span data-i18n="generation">Frame generation</span><small data-i18n="generation_short_hint">Create smoother motion</small></span>
         <input class="fc-sw" type="checkbox" id="fcFG"></label>
+      <label class="fc-row"><span><span data-i18n="auto_start">Auto-start on playback</span><small data-i18n="auto_start_short_hint">Start automatically when a video plays</small></span>
+        <input class="fc-sw" type="checkbox" id="fcAutoStart"></label>
       <div class="fc-row"><span><span data-i18n="output_rate">Output rate</span><small data-i18n="output_short_hint">How playback is paced</small></span>
         <select class="fc-sel" id="fcFactor">
           <option value="auto" data-i18n="auto_recommended">Auto · recommended</option>
@@ -690,6 +692,7 @@ export class Controls {
       ? set({ fpsLimit: this.fpsLimitFromSlider(slider) })
       : set({ targetFps: slider.value });
     q('#fcFG').onchange = e => set({ fg: e.currentTarget.checked });
+    q('#fcAutoStart').onchange = e => set({ autoStart: e.currentTarget.checked });
     q('#fcSR').onchange = e => set({ sr: e.currentTarget.checked });
     q('#fcHDR').onchange = e => set({ hdr: e.currentTarget.checked });
     q('#fcLooks').onclick = e => {
@@ -724,6 +727,7 @@ export class Controls {
     resolution.value = String(cfg.res);
     this.syncCustomSelect(resolution);
     panel.querySelector('#fcFG').checked = cfg.fg;
+    panel.querySelector('#fcAutoStart').checked = cfg.autoStart;
     panel.querySelector('#fcSR').checked = cfg.sr;
     panel.querySelector('#fcShowFps').checked = cfg.showFps;
     panel.querySelector('#fcWatermark').checked = cfg.showWatermark;
