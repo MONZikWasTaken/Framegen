@@ -716,15 +716,6 @@
   "quality_ultra": {
     "message": "最高 · 1080p"
   },
-  "auto_start": {
-    "message": "再生時に自動で開始"
-  },
-  "auto_start_hint": {
-    "message": "動画の再生開始時に Framegen を自動で有効にします。小さなプレビュー、短いクリップ、DRM 動画は除外します。"
-  },
-  "auto_start_short_hint": {
-    "message": "動画の再生開始時に自動で有効化"
-  },
   "max_res": {
     "message": "テクスチャプールと出力上限"
   },

@@ -716,15 +716,6 @@
   "quality_ultra": {
     "message": "超高 · 1080p"
   },
-  "auto_start": {
-    "message": "播放时自动开启"
-  },
-  "auto_start_hint": {
-    "message": "视频开始播放时自动启用 Framegen，自动跳过小窗预览、短片段与 DRM 加密视频。"
-  },
-  "auto_start_short_hint": {
-    "message": "视频开始播放时自动启用"
-  },
   "max_res": {
     "message": "纹理池与输出上限"
   },

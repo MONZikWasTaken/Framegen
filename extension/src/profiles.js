@@ -7,7 +7,7 @@ const SCHEMA_VERSION = 5;
 const STORE_KEY = 'fcProfileStore';
 const SETTINGS_KEYS = Object.freeze([
   'factor', 'targetFps', 'fpsLimit', 'anime', 'debug', 'res', 'maxRes', 'hoverReveal', 'compare',
-  'fg', 'autoStart', 'sr', 'hdr', 'sharpness', 'pictureMode', 'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'guard', 'fillDisplay',
+  'fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'guard', 'fillDisplay',
   'limitToDisplay', 'motionAdaptive', 'periodicRepair', 'cadenceSmoothing', 'renderCubic',
 ]);
 const OUTPUT_RATES = Object.freeze(['auto', 'hz', 'target', 2, 3, 4, 5, 6]);
@@ -31,7 +31,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   hoverReveal: true,
   compare: false,
   fg: true,
-  autoStart: true,
   sr: false,
   hdr: false,
   sharpness: 0,
@@ -136,7 +135,6 @@ function sanitizeSettings(value = {}) {
     hoverReveal: booleanValue(source.hoverReveal, DEFAULT_SETTINGS.hoverReveal),
     compare: booleanValue(source.compare, DEFAULT_SETTINGS.compare),
     fg: booleanValue(source.fg, DEFAULT_SETTINGS.fg),
-    autoStart: booleanValue(source.autoStart, DEFAULT_SETTINGS.autoStart),
     sr: booleanValue(source.sr, DEFAULT_SETTINGS.sr),
     hdr: booleanValue(source.hdr, DEFAULT_SETTINGS.hdr),
     sharpness: [0, 1, 2, 3].includes(Number(source.sharpness)) ? Number(source.sharpness) : DEFAULT_SETTINGS.sharpness,
@@ -199,7 +197,6 @@ function settingsWithCompatibilityDefaults(value, compatibilitySettings = DEFAUL
   const fallback = sanitizeSettings(compatibilitySettings);
   return {
     ...source,
-    autoStart: hasOwn(source, 'autoStart') ? source.autoStart : fallback.autoStart,
     maxRes: hasOwn(source, 'maxRes') ? source.maxRes : fallback.maxRes,
     fpsLimit: hasOwn(source, 'fpsLimit') ? source.fpsLimit : fallback.fpsLimit,
     showWarnings: hasOwn(source, 'showWarnings') ? source.showWarnings : fallback.showWarnings,

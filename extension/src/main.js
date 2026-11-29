@@ -28,28 +28,7 @@ export async function boot() {
   let bar = null;
   let split = null;
   let toggling = false;
-  let settingsReady = !!bench;
   let hoverVideo = null, hoverScanAt = -1e9, mouseMoveAt = -1e9, preloadFailedAt = -1e9;
-  let autoStartTimer = null;
-  let lastAutoPollAt = 0;
-
-  // Per-(video, url, src) guards so manually stopping or hitting an unreadable video stays quiet until navigation/source change.
-  const suppressedVideos = new WeakMap();
-  const autoFailedVideos = new WeakMap();
-  const videoKey = video => `${location.href}\0${video.currentSrc || video.src || ''}`;
-  const isGuarded = (map, video) => {
-    const saved = map.get(video);
-    if (!saved) return false;
-    if (saved !== videoKey(video)) { map.delete(video); return false; }
-    return true;
-  };
-  const suppressAutoStart = video => { if (video) suppressedVideos.set(video, videoKey(video)); };
-  const markAutoFailed = video => { if (video) autoFailedVideos.set(video, videoKey(video)); };
-  const clearAutoStartGuards = video => {
-    if (!video) return;
-    suppressedVideos.delete(video);
-    autoFailedVideos.delete(video);
-  };
 
   const activeVideo = () => (player.isRunning() ? player.video : hoverVideo);
 
@@ -62,10 +41,7 @@ export async function boot() {
       onStateChange: running => controls?.setActive(running),
       onPreparing: on => controls?.setPreparing(on),
       onStatus: () => { if (controls?.isPanelOpen()) controls.updateStatus(); },
-      onVideoGone: () => {
-        if (inFeed()) reattach();
-        else if (settings.cfg.autoStart) scheduleAutoStart(250);
-      },
+      onVideoGone: () => { if (inFeed()) reattach(); },
       onUiTick: (now, rect) => uiTick(now, rect),
     },
   });
@@ -115,7 +91,6 @@ export async function boot() {
     overlay.onClick = () => { if (player.video?.controls) bar.togglePlay(); };
     overlay.onDblClick = () => { if (player.video?.controls) bar.toggleFullscreen(); };
     notices.mount(document.body);
-    if (document.fullscreenElement) reparentUI();
     settings.onProfilesChange(store => controls.loadProfiles(store).catch(e => log('profile sync', e)));
   }
 
@@ -140,14 +115,9 @@ export async function boot() {
     if (!controls) injectUI();
     toggling = true;
     try {
-      if (player.isRunning()) {
-        if (player.video) suppressAutoStart(player.video);
-        player.stop();
-        return;
-      }
+      if (player.isRunning()) { player.stop(); return; }
       const video = biggestVideo();
       if (!video) { notices.showCritical(t('no_video')); return; }
-      clearAutoStartGuards(video);
       try { await player.start(video); }
       catch (e) {
         player.preparing(false);
@@ -155,56 +125,6 @@ export async function boot() {
         if (!player.blocked) log(e);
       }
     } finally { toggling = false; }
-  }
-
-  // ---------- auto-start on video playback ----------
-  function isAutoStartEligible(video) {
-    if (!video || !video.isConnected) return false;
-    if (video.paused || video.ended || video.readyState < 2) return false;
-    if (video.mediaKeys) return false; // DRM (EME) decodes to black frames
-    const vw = video.videoWidth || 0;
-    const vh = video.videoHeight || 0;
-    if (Math.max(vw, vh) < 480 || Math.min(vw, vh) < 240) return false;
-    const r = video.getBoundingClientRect();
-    const visW = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
-    const visH = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
-    if (Math.max(visW, visH) < 300 || Math.min(visW, visH) < 180) return false;
-    if (video.muted && (Math.max(visW, visH) < 480 || Math.min(visW, visH) < 270)) return false;
-    const dur = video.duration;
-    if (Number.isFinite(dur) && dur > 0) {
-      if (dur < 10) return false;
-      if (video.loop && video.muted && dur < 30) return false;
-    }
-    return true;
-  }
-
-  async function tryAutoStart() {
-    if (bench || !settingsReady || !settings.cfg.autoStart) return;
-    if (toggling || player.isRunning() || player.isPreparing || player.blocked || document.hidden) return;
-    const video = biggestVideo();
-    if (!video || !isAutoStartEligible(video)) return;
-    if (isGuarded(suppressedVideos, video) || isGuarded(autoFailedVideos, video)) return;
-    if (!controls) injectUI();
-    toggling = true;
-    try {
-      await player.start(video);
-    } catch (e) {
-      player.preparing(false);
-      markAutoFailed(video);
-      if (!player.blocked) log('auto-start', e);
-    } finally {
-      toggling = false;
-    }
-  }
-
-  function scheduleAutoStart(delayMs = 150) {
-    if (bench || !settingsReady || !settings.cfg.autoStart || document.hidden) return;
-    if (player.isRunning() || player.isPreparing || player.blocked) return;
-    if (autoStartTimer !== null) clearTimeout(autoStartTimer);
-    autoStartTimer = setTimeout(() => {
-      autoStartTimer = null;
-      tryAutoStart();
-    }, delayMs);
   }
 
   // Fullscreen renders in the browser's top layer: anything not inside the fullscreen element is invisible there.
@@ -255,16 +175,6 @@ export async function boot() {
     }
   }, { passive: true });
 
-  // Capture playback events from any <video> (including dynamically mounted ones) without keeping a DOM observer alive.
-  const onVideoPlaybackEvent = event => {
-    if (event.target?.tagName === 'VIDEO') scheduleAutoStart(150);
-  };
-  document.addEventListener('playing', onVideoPlaybackEvent, true);
-  document.addEventListener('loadeddata', onVideoPlaybackEvent, true);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) scheduleAutoStart(200);
-  });
-
   // ---------- navigation ----------
   let reattachSeq = 0;
   function reattach() {
@@ -288,17 +198,10 @@ export async function boot() {
     // except inside feeds, where the enable carries to the next clip.
     if (location.href !== pageHref) {
       pageHref = location.href;
-      const wasRunning = player.isRunning();
-      if (wasRunning) {
+      if (player.isRunning()) {
         player.stop();
         if (inFeed()) reattach();
       }
-      if (settings.cfg.autoStart && !(wasRunning && inFeed())) scheduleAutoStart(300);
-    }
-    const now = performance.now();
-    if (settingsReady && settings.cfg.autoStart && !player.isRunning() && !toggling && !document.hidden && now - lastAutoPollAt >= 1000) {
-      lastAutoPollAt = now;
-      tryAutoStart();
     }
     if (!controls) return;
     if (controls.isPanelOpen()) {
@@ -307,7 +210,7 @@ export async function boot() {
       return;
     }
     if (controls.isVisible()) controls.schedulePlacement();
-    if (now > controls.revealUntil) {
+    if (performance.now() > controls.revealUntil) {
       controls.blurFocus();
       controls.setPanelOpen(false);
       controls.setVisible(false);
@@ -326,11 +229,6 @@ export async function boot() {
   settings.onChange(({ changed }) => {
     controls?.syncPanel();
     player.applySettings(changed);
-    if (changed.has('autoStart') && settings.cfg.autoStart) {
-      const v = biggestVideo();
-      if (v) clearAutoStartGuards(v);
-      scheduleAutoStart(100);
-    }
   });
 
   // ---------- the toolbar popup ----------
@@ -369,12 +267,6 @@ export async function boot() {
   };
   mount();
   if (!controls) observer.observe(document.documentElement, { childList: true, subtree: true });
-  if (!bench) {
-    settings.ready.then(() => {
-      settingsReady = true;
-      scheduleAutoStart(150);
-    });
-  }
   if (bench) installBenchBridge({ token: bench, settings, player, version: VERSION, start: toggle, biggestVideo });
   window.__framegenDiagnostics = () => player.status();
   window.addEventListener('pagehide', () => { if (player.isRunning()) player.stop(); });
