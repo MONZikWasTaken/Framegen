@@ -717,13 +717,13 @@
     "message": "Ultra · 1080p"
   },
   "max_res": {
-    "message": "Texture pool & output cap"
+    "message": "Maximum output resolution"
   },
   "max_res_hint": {
-    "message": "Maximum resolution for the frame texture pool and output canvas. Raise to 4K for native 4K playback or 1080p→4K upscaling (uses more VRAM)."
+    "message": "The largest picture Framegen draws. Above it the browser stretches the picture to the player. Raise it on a 1440p or 4K screen for video of that resolution: a 4K picture takes about four times the video memory and GPU time of 1080p. Upscaling a 1080p video to 4K is much heavier still and can halve the frame rate on a mid-range GPU."
   },
   "max_res_short_hint": {
-    "message": "Max pool and canvas size"
+    "message": "Largest picture drawn"
   },
   "max_res_1080": {
     "message": "1080p · default"

@@ -625,7 +625,7 @@ export class Controls {
           <option value="720" data-i18n="high">High</option>
           <option value="1080" data-i18n="ultra">Ultra</option>
         </select></div>
-      <div class="fc-row"><span><span data-i18n="max_res">Texture pool &amp; output cap</span><small data-i18n="max_res_short_hint">Max pool and canvas size</small></span>
+      <div class="fc-row"><span><span data-i18n="max_res">Maximum output resolution</span><small data-i18n="max_res_short_hint">Largest picture drawn</small></span>
         <select class="fc-sel" id="fcMaxRes">
           <option value="1080" data-i18n="max_res_1080">1080p · default</option>
           <option value="1440" data-i18n="max_res_1440">1440p · 2K</option>

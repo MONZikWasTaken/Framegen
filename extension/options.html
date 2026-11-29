@@ -159,8 +159,8 @@
 
           <div class="setting-row">
             <div class="setting-copy">
-              <label for="maxRes" data-i18n="max_res">Texture pool &amp; output cap</label>
-              <p id="maxResHint" data-i18n="max_res_hint">Maximum resolution for the frame texture pool and output canvas. Raise to 4K for native 4K playback or 1080p→4K upscaling (uses more VRAM).</p>
+              <label for="maxRes" data-i18n="max_res">Maximum output resolution</label>
+              <p id="maxResHint" data-i18n="max_res_hint">The largest picture Framegen draws. Above it the browser stretches the picture to the player. Raise it on a 1440p or 4K screen for video of that resolution: a 4K picture takes about four times the video memory and GPU time of 1080p. Upscaling a 1080p video to 4K is much heavier still and can halve the frame rate on a mid-range GPU.</p>
             </div>
             <select id="maxRes" name="maxRes" aria-describedby="maxResHint">
               <option value="1080" data-i18n="max_res_1080">1080p · default</option>
