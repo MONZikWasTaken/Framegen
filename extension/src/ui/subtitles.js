@@ -182,6 +182,7 @@ export class Subtitles {
         common = common.parentElement;
       }
       if (!common || own === video || own === canvasBranches.get(common)) continue;
+      if (!paintsOverVideo(own, rect, video, canvasBranches.get(common), videoRect)) continue;
       active.add(own);
       if (!this.domOverrides.has(own)) {
         this.domOverrides.set(own, {
@@ -224,6 +225,22 @@ export class Subtitles {
     const display = canvasVisible ? 'block' : 'none';
     if (this.layer.style.display !== display) this.layer.style.display = display;
   }
+}
+
+// Whether the page shows `own` on top of the video where the two meet. A caption-named element under the video was
+// never on screen, and its branch can be the page itself: on TikTok the profile grid behind the open clip matches,
+// and raising it put the grid over the clip and its hover previews took the player away.
+export function paintsOverVideo(own, rect, video, videoBranch, videoRect) {
+  const x = (Math.max(rect.left, videoRect.left, 0) + Math.min(rect.right, videoRect.right, innerWidth)) / 2;
+  const y = (Math.max(rect.top, videoRect.top, 0) + Math.min(rect.bottom, videoRect.bottom, innerHeight)) / 2;
+  const stack = document.elementsFromPoint(x, y);
+  let videoAt = stack.indexOf(video);
+  if (videoAt < 0) videoAt = stack.findIndex(element => videoBranch.contains(element));
+  const ownAt = stack.findIndex(element => own.contains(element));
+  if (videoAt >= 0 && ownAt >= 0) return ownAt < videoAt;
+  // nothing to hit-test (pointer-events:none captions, a point off screen): a layer of the player is about its size
+  const box = own.getBoundingClientRect();
+  return box.width <= videoRect.width * 1.25 + 16 && box.height <= videoRect.height * 1.25 + 16;
 }
 
 function restoreStyle(element, original) {
