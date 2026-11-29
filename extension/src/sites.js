@@ -45,3 +45,35 @@ export function biggestVideo() {
   }
   return best;
 }
+
+// A site's own ad in the main player: the same <video> element plays it, so nothing about the element tells.
+export function adPlaying(video) {
+  if (video.closest('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting')) return true;
+  const twitch = video.closest('.video-player');
+  return !!twitch?.querySelector('[data-a-target="video-ad-label"], [data-a-target="video-ad-countdown"]');
+}
+
+// Whether a video may be started without a click. It has to be something a person sat down to watch: playing with
+// sound, at player size, long enough, and not a call, an ad or a floating player. Everything else is left to the
+// button, which stays one click away; a start nobody asked for on a feed preview or a webcam is worse than a miss.
+export function autoStartEligible(video, view = { width: innerWidth, height: innerHeight }) {
+  if (!video?.isConnected || video.paused || video.ended || video.readyState < 2) return false;
+  // EME video decodes to black frames in an extension
+  if (video.mediaKeys) return false;
+  // a camera, a call or a screen share: generation adds delay where none is wanted
+  if (typeof MediaStream !== 'undefined' && video.srcObject instanceof MediaStream) return false;
+  // feeds, hover previews and banner ads autoplay muted
+  if (video.muted || video.volume === 0) return false;
+  if (document.pictureInPictureElement === video) return false;
+  const long = Math.max(video.videoWidth, video.videoHeight), short = Math.min(video.videoWidth, video.videoHeight);
+  if (!(long >= 480 && short >= 240)) return false;
+  const r = video.getBoundingClientRect();
+  const visibleWidth = Math.max(0, Math.min(r.right, view.width) - Math.max(r.left, 0));
+  const visibleHeight = Math.max(0, Math.min(r.bottom, view.height) - Math.max(r.top, 0));
+  // most of the picture on screen, and larger than the corner players sites keep while you browse (400x225 and less)
+  if (visibleWidth * visibleHeight < r.width * r.height * 0.6) return false;
+  if (Math.max(visibleWidth, visibleHeight) < 480 || Math.min(visibleWidth, visibleHeight) < 270) return false;
+  // a live stream has no duration; anything under a minute is a clip, a bumper or an ad
+  if (Number.isFinite(video.duration) && video.duration < 60) return false;
+  return !adPlaying(video);
+}

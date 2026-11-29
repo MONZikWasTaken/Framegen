@@ -9,7 +9,7 @@ import { Subtitles } from './ui/subtitles.js';
 import { ControlBar, CompareSplit } from './ui/bar.js';
 import { Controls, pointInsideRect } from './ui/controls.js';
 import { svgIcon } from './ui/icons.js';
-import { usesSiteControls, inFeed, keepTwitchControlsAboveOverlay, biggestVideo } from './sites.js';
+import { usesSiteControls, inFeed, keepTwitchControlsAboveOverlay, biggestVideo, autoStartEligible } from './sites.js';
 import { installBenchBridge, benchToken } from './bench.js';
 import { watchKickDvr } from './kick-dvr.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
@@ -158,31 +158,11 @@ export async function boot() {
   }
 
   // ---------- auto-start on video playback ----------
-  function isAutoStartEligible(video) {
-    if (!video || !video.isConnected) return false;
-    if (video.paused || video.ended || video.readyState < 2) return false;
-    if (video.mediaKeys) return false; // DRM (EME) decodes to black frames
-    const vw = video.videoWidth || 0;
-    const vh = video.videoHeight || 0;
-    if (Math.max(vw, vh) < 480 || Math.min(vw, vh) < 240) return false;
-    const r = video.getBoundingClientRect();
-    const visW = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
-    const visH = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
-    if (Math.max(visW, visH) < 300 || Math.min(visW, visH) < 180) return false;
-    if (video.muted && (Math.max(visW, visH) < 480 || Math.min(visW, visH) < 270)) return false;
-    const dur = video.duration;
-    if (Number.isFinite(dur) && dur > 0) {
-      if (dur < 10) return false;
-      if (video.loop && video.muted && dur < 30) return false;
-    }
-    return true;
-  }
-
   async function tryAutoStart() {
     if (bench || !settingsReady || !settings.cfg.autoStart) return;
     if (toggling || player.isRunning() || player.isPreparing || player.blocked || document.hidden) return;
     const video = biggestVideo();
-    if (!video || !isAutoStartEligible(video)) return;
+    if (!video || !autoStartEligible(video)) return;
     if (isGuarded(suppressedVideos, video) || isGuarded(autoFailedVideos, video)) return;
     if (!controls) injectUI();
     toggling = true;
@@ -261,6 +241,7 @@ export async function boot() {
   };
   document.addEventListener('playing', onVideoPlaybackEvent, true);
   document.addEventListener('loadeddata', onVideoPlaybackEvent, true);
+  document.addEventListener('volumechange', onVideoPlaybackEvent, true);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) scheduleAutoStart(200);
   });

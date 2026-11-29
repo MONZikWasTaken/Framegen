@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   hoverReveal: true,
   compare: false,
   fg: true,
-  autoStart: true,
+  autoStart: false,
   sr: false,
   hdr: false,
   sharpness: 0,
