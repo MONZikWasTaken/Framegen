@@ -400,7 +400,12 @@ export class Player {
     const sw = Math.round(fw * s), sh = Math.round(fh * s);
     const ow = this.overlay.width, oh = this.overlay.height;
     if (this.wantsUpscale() && this.backend.f16 && Upscaler.needed(sw, sh, ow, oh)) return [sw, sh];
-    if (ow && oh) return [ow, oh];
+    if (ow && oh) {
+      // Above 1920x1080 the pool is no larger than the source: a 1080p video in a 4K canvas took a 4K pool, four
+      // times the memory and three times the render time for a picture the canvas scales just as well.
+      const k = Math.min(1, Math.max(sw / ow, sh / oh, Math.min(1920 / ow, 1080 / oh)));
+      return [Math.round(ow * k), Math.round(oh * k)];
+    }
     return [sw, sh];
   }
 
