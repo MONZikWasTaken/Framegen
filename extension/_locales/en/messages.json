@@ -733,5 +733,14 @@
   },
   "max_res_2160": {
     "message": "2160p · 4K"
+  },
+  "auto_start": {
+    "message": "Auto-start on playback"
+  },
+  "auto_start_hint": {
+    "message": "Starts Framegen by itself on a video you are watching: playing with sound, at player size, a minute or longer, or a live stream. Ads, muted previews, floating players, calls and DRM streams are left alone. Turning Framegen off on a video keeps it off there."
+  },
+  "auto_start_short_hint": {
+    "message": "Start automatically when a video plays"
   }
 }

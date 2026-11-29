@@ -61,6 +61,10 @@ export class Player {
     this.sys = { gpu: '-', f16: false, integrated: false, hdrOk: false, hdrOn: false };
     try { this.sys.hdrOk = !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches); } catch { /* no media queries */ }
     this.video = null;
+    this.slowSource = false;
+    this.sourceRun = 0;
+    this.sourceRunSlow = false;
+    this.lastSourcePts = NaN;
     this.watched = null;
     this.running = false;
     this.epoch = 0;
@@ -191,10 +195,22 @@ export class Player {
   }
 
   // Video mode: one source frame of lookahead and cadence re-timing of drawings held on 2s; anime with cadence
-  // smoothing and repair on.
+  // smoothing and repair on, for sources up to 30 fps. Animation is not drawn on twos at 60 fps, and there the
+  // lookahead only costs: a 1080p60 game clip lost 36 decoded frames in 30 s instead of 6.
   videoMode() {
     const c = this.cfg;
-    return !!(c.anime && c.cadenceSmoothing && c.periodicRepair !== false);
+    return !!(c.anime && c.cadenceSmoothing && c.periodicRepair !== false && this.slowSource);
+  }
+
+  // Eight source intervals in a row on one side of 32 ms decide; a seek or a dropped frame does not.
+  noteSourceInterval(pts) {
+    const interval = pts - this.lastSourcePts;
+    this.lastSourcePts = pts;
+    if (!(interval > 0 && interval < 200)) return;
+    const slow = interval >= 32;
+    this.sourceRun = slow === this.sourceRunSlow ? this.sourceRun + 1 : 1;
+    this.sourceRunSlow = slow;
+    if (this.sourceRun >= 8) this.slowSource = slow;
   }
 
   buildSpec(width, height) {
@@ -504,6 +520,7 @@ export class Player {
     this.running = false;
     const epoch = this.cancelLoops();
     this.preparing(true);
+    if (this.video !== video) { this.slowSource = false; this.sourceRun = 0; }
     this.video = video;
     this.watch(video);
     await this.ensureBackend();
@@ -652,10 +669,11 @@ export class Player {
         this.ensurePacer();
         this.pacer.modeChange(performance.now());
       }
+      const pts = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime * 1000 : now * this.playbackRate();
+      this.noteSourceInterval(pts);
       const [w, h] = this.poolDimsNow();
       this.ensureStream(w, h);
       stream = this.stream;
-      const pts = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime * 1000 : now * this.playbackRate();
       const presented = Number(metadata?.presentedFrames);
       let skipped = 0;
       if (Number.isFinite(presented)) {
