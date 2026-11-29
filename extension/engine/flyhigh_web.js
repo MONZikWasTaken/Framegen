@@ -679,8 +679,8 @@ export class FhStream {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
-     * Phase `t` of the current interval into output slot `out`; false = nothing written (t = 0 without re-timing:
-     * the source frame is enough).
+     * Phase `t` of the current interval into output slot `out`; false = nothing written (t = 0 without re-timing,
+     * or a held frame in video mode: the source frame is enough).
      * @param {number} t
      * @param {number} out
      * @returns {boolean}
