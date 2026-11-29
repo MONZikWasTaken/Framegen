@@ -156,6 +156,18 @@
               <option value="1080" data-i18n="quality_ultra">Ultra · 1080p</option>
             </select>
           </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="maxRes" data-i18n="max_res">Maximum output resolution</label>
+              <p id="maxResHint" data-i18n="max_res_hint">The largest picture Framegen draws. Above it the browser stretches the picture to the player. Raise it on a 1440p or 4K screen for video of that resolution: a 4K picture takes about four times the video memory and GPU time of 1080p. Upscaling a 1080p video to 4K is much heavier still and can halve the frame rate on a mid-range GPU.</p>
+            </div>
+            <select id="maxRes" name="maxRes" aria-describedby="maxResHint">
+              <option value="1080" data-i18n="max_res_1080">1080p · default</option>
+              <option value="1440" data-i18n="max_res_1440">1440p · 2K</option>
+              <option value="2160" data-i18n="max_res_2160">2160p · 4K</option>
+            </select>
+          </div>
         </section>
 
         <section id="motion" class="settings-section" aria-labelledby="motionHeading">

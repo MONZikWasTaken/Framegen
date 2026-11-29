@@ -625,6 +625,12 @@ export class Controls {
           <option value="720" data-i18n="high">High</option>
           <option value="1080" data-i18n="ultra">Ultra</option>
         </select></div>
+      <div class="fc-row"><span><span data-i18n="max_res">Maximum output resolution</span><small data-i18n="max_res_short_hint">Largest picture drawn</small></span>
+        <select class="fc-sel" id="fcMaxRes">
+          <option value="1080" data-i18n="max_res_1080">1080p · default</option>
+          <option value="1440" data-i18n="max_res_1440">1440p · 2K</option>
+          <option value="2160" data-i18n="max_res_2160">2160p · 4K</option>
+        </select></div>
       <div class="fc-divider"></div>
       <label class="fc-row"><span><span data-i18n="fps_counter">FPS counter</span><small data-i18n="fps_counter_short_hint">Show frame rate and render time</small></span>
         <input class="fc-sw" type="checkbox" id="fcShowFps"></label>
@@ -707,6 +713,7 @@ export class Controls {
     q('#fcWatermark').onchange = e => set({ showWatermark: e.currentTarget.checked });
     q('#fcWarnings').onchange = e => set({ showWarnings: e.currentTarget.checked });
     q('#fcRes').onchange = e => set({ res: Number(e.currentTarget.value) });
+    q('#fcMaxRes').onchange = e => set({ maxRes: Number(e.currentTarget.value) });
   }
 
   syncPanel() {
@@ -721,11 +728,14 @@ export class Controls {
     }
     const factor = panel.querySelector('#fcFactor');
     const resolution = panel.querySelector('#fcRes');
+    const maxResolution = panel.querySelector('#fcMaxRes');
     factor.value = String(cfg.factor);
     this.syncCustomSelect(factor);
     this.syncRateSlider();
     resolution.value = String(cfg.res);
     this.syncCustomSelect(resolution);
+    maxResolution.value = String(cfg.maxRes);
+    this.syncCustomSelect(maxResolution);
     panel.querySelector('#fcFG').checked = cfg.fg;
     panel.querySelector('#fcAutoStart').checked = cfg.autoStart;
     panel.querySelector('#fcSR').checked = cfg.sr;
