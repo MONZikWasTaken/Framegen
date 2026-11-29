@@ -597,6 +597,8 @@ export class Controls {
       <div class="fc-divider"></div>
       <label class="fc-row"><span><span data-i18n="generation">Frame generation</span><small data-i18n="generation_short_hint">Create smoother motion</small></span>
         <input class="fc-sw" type="checkbox" id="fcFG"></label>
+      <label class="fc-row"><span><span data-i18n="auto_start">Auto-start on playback</span><small data-i18n="auto_start_short_hint">Start automatically when a video plays</small></span>
+        <input class="fc-sw" type="checkbox" id="fcAutoStart"></label>
       <div class="fc-row"><span><span data-i18n="output_rate">Output rate</span><small data-i18n="output_short_hint">How playback is paced</small></span>
         <select class="fc-sel" id="fcFactor">
           <option value="auto" data-i18n="auto_recommended">Auto · recommended</option>
@@ -622,6 +624,12 @@ export class Controls {
           <option value="480" data-i18n="balanced">Balanced</option>
           <option value="720" data-i18n="high">High</option>
           <option value="1080" data-i18n="ultra">Ultra</option>
+        </select></div>
+      <div class="fc-row"><span><span data-i18n="max_res">Texture pool &amp; output cap</span><small data-i18n="max_res_short_hint">Max pool and canvas size</small></span>
+        <select class="fc-sel" id="fcMaxRes">
+          <option value="1080" data-i18n="max_res_1080">1080p · default</option>
+          <option value="1440" data-i18n="max_res_1440">1440p · 2K</option>
+          <option value="2160" data-i18n="max_res_2160">2160p · 4K</option>
         </select></div>
       <div class="fc-divider"></div>
       <label class="fc-row"><span><span data-i18n="fps_counter">FPS counter</span><small data-i18n="fps_counter_short_hint">Show frame rate and render time</small></span>
@@ -690,6 +698,7 @@ export class Controls {
       ? set({ fpsLimit: this.fpsLimitFromSlider(slider) })
       : set({ targetFps: slider.value });
     q('#fcFG').onchange = e => set({ fg: e.currentTarget.checked });
+    q('#fcAutoStart').onchange = e => set({ autoStart: e.currentTarget.checked });
     q('#fcSR').onchange = e => set({ sr: e.currentTarget.checked });
     q('#fcHDR').onchange = e => set({ hdr: e.currentTarget.checked });
     q('#fcLooks').onclick = e => {
@@ -704,6 +713,7 @@ export class Controls {
     q('#fcWatermark').onchange = e => set({ showWatermark: e.currentTarget.checked });
     q('#fcWarnings').onchange = e => set({ showWarnings: e.currentTarget.checked });
     q('#fcRes').onchange = e => set({ res: Number(e.currentTarget.value) });
+    q('#fcMaxRes').onchange = e => set({ maxRes: Number(e.currentTarget.value) });
   }
 
   syncPanel() {
@@ -718,12 +728,16 @@ export class Controls {
     }
     const factor = panel.querySelector('#fcFactor');
     const resolution = panel.querySelector('#fcRes');
+    const maxResolution = panel.querySelector('#fcMaxRes');
     factor.value = String(cfg.factor);
     this.syncCustomSelect(factor);
     this.syncRateSlider();
     resolution.value = String(cfg.res);
     this.syncCustomSelect(resolution);
+    maxResolution.value = String(cfg.maxRes);
+    this.syncCustomSelect(maxResolution);
     panel.querySelector('#fcFG').checked = cfg.fg;
+    panel.querySelector('#fcAutoStart').checked = cfg.autoStart;
     panel.querySelector('#fcSR').checked = cfg.sr;
     panel.querySelector('#fcShowFps').checked = cfg.showFps;
     panel.querySelector('#fcWatermark').checked = cfg.showWatermark;

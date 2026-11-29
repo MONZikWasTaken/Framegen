@@ -715,5 +715,32 @@
   },
   "quality_ultra": {
     "message": "最高 · 1080p"
+  },
+  "auto_start": {
+    "message": "再生時に自動で開始"
+  },
+  "auto_start_hint": {
+    "message": "動画の再生開始時に Framegen を自動で有効にします。小さなプレビュー、短いクリップ、DRM 動画は除外します。"
+  },
+  "auto_start_short_hint": {
+    "message": "動画の再生開始時に自動で有効化"
+  },
+  "max_res": {
+    "message": "テクスチャプールと出力上限"
+  },
+  "max_res_hint": {
+    "message": "フレームテクスチャプールと出力キャンバスの最大解像度です。4K に上げるとネイティブ 4K 再生や 1080p→4K アップスケールに対応します（VRAM 使用量が増えます）。"
+  },
+  "max_res_short_hint": {
+    "message": "プールとキャンバスの最大解像度"
+  },
+  "max_res_1080": {
+    "message": "1080p · 標準"
+  },
+  "max_res_1440": {
+    "message": "1440p · 2K"
+  },
+  "max_res_2160": {
+    "message": "2160p · 4K"
   }
 }

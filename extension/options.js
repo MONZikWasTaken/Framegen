@@ -7,7 +7,7 @@ import { bindLanguageSelect, getLanguage, initLanguage, onLanguageChange, t, tra
 
   const $ = (id) => document.getElementById(id);
   const BOOLEAN_FIELDS = Object.freeze([
-    'fg', 'sr', 'hdr', 'anime', 'guard', 'fillDisplay', 'limitToDisplay', 'motionAdaptive', 'periodicRepair', 'cadenceSmoothing', 'renderCubic', 'hoverReveal',
+    'fg', 'autoStart', 'sr', 'hdr', 'anime', 'guard', 'fillDisplay', 'limitToDisplay', 'motionAdaptive', 'periodicRepair', 'cadenceSmoothing', 'renderCubic', 'hoverReveal',
     'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'compare', 'debug',
   ]);
   const FPS_LIMIT_PRESETS = Profiles.FPS_LIMIT_PRESETS;
@@ -204,6 +204,7 @@ import { bindLanguageSelect, getLanguage, initLanguage, onLanguageChange, t, tra
       targetFps: Number($('targetFps').value),
       fpsLimit: fpsLimitFromSlider(),
       res: Number($('res').value),
+      maxRes: Number($('maxRes').value),
       sharpness: Number($('sharpness').value),
       pictureMode: $('pictureMode').value,
     };
@@ -219,6 +220,7 @@ import { bindLanguageSelect, getLanguage, initLanguage, onLanguageChange, t, tra
     $('fpsLimit').value = String(Profiles.fpsLimitPresetIndex(clean.fpsLimit));
     updateFpsLimitPresentation();
     $('res').value = String(clean.res);
+    $('maxRes').value = String(clean.maxRes);
     $('sharpness').value = String(clean.sharpness);
     $('pictureMode').value = clean.pictureMode;
     for (const key of BOOLEAN_FIELDS) $(key).checked = clean[key];
