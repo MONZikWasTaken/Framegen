@@ -724,23 +724,5 @@
   },
   "auto_start_short_hint": {
     "message": "视频开始播放时自动启用"
-  },
-  "max_res": {
-    "message": "纹理池与输出上限"
-  },
-  "max_res_hint": {
-    "message": "帧纹理池与输出画布的最大分辨率上限。提高到 4K 可支持原生 4K 插帧或 1080p→4K 超分（会增加显存占用）。"
-  },
-  "max_res_short_hint": {
-    "message": "纹理池与画布分辨率上限"
-  },
-  "max_res_1080": {
-    "message": "1080p · 默认"
-  },
-  "max_res_1440": {
-    "message": "1440p · 2K"
-  },
-  "max_res_2160": {
-    "message": "2160p · 4K"
   }
 }

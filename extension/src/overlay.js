@@ -30,7 +30,7 @@ export class Overlay {
   }
 
   // Returns whether the fit, its support or the source size changed: frames queued for the old geometry are stale.
-  position(video, rectIn, { needsCanvas, debug, maxWidth = 1920, maxHeight = 1080 }) {
+  position(video, rectIn, { needsCanvas, debug }) {
     const canvas = this.canvas;
     if (!canvas || !video?.isConnected || !video.parentElement) return false;
     if (canvas.parentElement !== video.parentElement) video.parentElement.insertBefore(canvas, video.nextSibling);
@@ -78,11 +78,11 @@ export class Overlay {
     let bw = r.width * devicePixelRatio, bh = r.height * devicePixelRatio;
     let supported = fit === 'fill' || !!(sourceWidth && sourceHeight);
     if (fit === 'none' && supported) {
-      // object-fit:none depends on the intrinsic CSS pixels; an unscaled source above the resolution cap cannot obey both,
+      // object-fit:none depends on the intrinsic CSS pixels; an unscaled source above the FHD cap cannot obey both,
       // so the raw video stays visible there
       bw = sourceWidth;
       bh = sourceHeight;
-      supported = bw <= maxWidth && bh <= maxHeight;
+      supported = bw <= 1920 && bh <= 1080;
     } else if (fit !== 'fill' && supported) {
       const sx = bw / sourceWidth, sy = bh / sourceHeight;
       const scale = fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy);
@@ -99,7 +99,7 @@ export class Overlay {
     canvas.style.visibility = supported && needsCanvas ? 'visible' : 'hidden';
     canvas.style.pointerEvents = supported && needsCanvas && video.controls ? 'auto' : 'none';
     if (supported && needsCanvas) {
-      const cap = Math.min(1, maxWidth / bw, maxHeight / bh);
+      const cap = Math.min(1, 1920 / bw, 1080 / bh);
       bw = Math.round(bw * cap);
       bh = Math.round(bh * cap);
       if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }

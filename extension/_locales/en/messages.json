@@ -724,23 +724,5 @@
   },
   "auto_start_short_hint": {
     "message": "Start automatically when a video plays"
-  },
-  "max_res": {
-    "message": "Texture pool & output cap"
-  },
-  "max_res_hint": {
-    "message": "Maximum resolution for the frame texture pool and output canvas. Raise to 4K for native 4K playback or 1080p→4K upscaling (uses more VRAM)."
-  },
-  "max_res_short_hint": {
-    "message": "Max pool and canvas size"
-  },
-  "max_res_1080": {
-    "message": "1080p · default"
-  },
-  "max_res_1440": {
-    "message": "1440p · 2K"
-  },
-  "max_res_2160": {
-    "message": "2160p · 4K"
   }
 }

@@ -6,13 +6,12 @@ import { PICTURE_MODES } from './picture-modes.js';
 const SCHEMA_VERSION = 5;
 const STORE_KEY = 'fcProfileStore';
 const SETTINGS_KEYS = Object.freeze([
-  'factor', 'targetFps', 'fpsLimit', 'anime', 'debug', 'res', 'maxRes', 'hoverReveal', 'compare',
+  'factor', 'targetFps', 'fpsLimit', 'anime', 'debug', 'res', 'hoverReveal', 'compare',
   'fg', 'autoStart', 'sr', 'hdr', 'sharpness', 'pictureMode', 'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'guard', 'fillDisplay',
   'limitToDisplay', 'motionAdaptive', 'periodicRepair', 'cadenceSmoothing', 'renderCubic',
 ]);
 const OUTPUT_RATES = Object.freeze(['auto', 'hz', 'target', 2, 3, 4, 5, 6]);
 const RESOLUTIONS = Object.freeze([288, 360, 480, 720, 1080]);
-const MAX_RESOLUTIONS = Object.freeze([1080, 1440, 2160]);
 const TARGET_FPS_MIN = 2;
 const TARGET_FPS_MAX = 1000;
 const FPS_LIMIT_PRESETS = Object.freeze([
@@ -27,7 +26,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   anime: true,
   debug: false,
   res: 480,
-  maxRes: 1080,
   hoverReveal: true,
   compare: false,
   fg: true,
@@ -119,7 +117,6 @@ function sanitizeFactor(value) {
 function sanitizeSettings(value = {}) {
   const source = value && typeof value === 'object' ? value : {};
   const numericResolution = Number(source.res);
-  const numericMaxResolution = Number(source.maxRes);
   const targetFps = source.factor === 'fps60'
     ? 60
     : source.factor === 'fps120'
@@ -132,7 +129,6 @@ function sanitizeSettings(value = {}) {
     anime: booleanValue(source.anime, DEFAULT_SETTINGS.anime),
     debug: booleanValue(source.debug, DEFAULT_SETTINGS.debug),
     res: RESOLUTIONS.includes(numericResolution) ? numericResolution : DEFAULT_SETTINGS.res,
-    maxRes: MAX_RESOLUTIONS.includes(numericMaxResolution) ? numericMaxResolution : DEFAULT_SETTINGS.maxRes,
     hoverReveal: booleanValue(source.hoverReveal, DEFAULT_SETTINGS.hoverReveal),
     compare: booleanValue(source.compare, DEFAULT_SETTINGS.compare),
     fg: booleanValue(source.fg, DEFAULT_SETTINGS.fg),
@@ -200,7 +196,6 @@ function settingsWithCompatibilityDefaults(value, compatibilitySettings = DEFAUL
   return {
     ...source,
     autoStart: hasOwn(source, 'autoStart') ? source.autoStart : fallback.autoStart,
-    maxRes: hasOwn(source, 'maxRes') ? source.maxRes : fallback.maxRes,
     fpsLimit: hasOwn(source, 'fpsLimit') ? source.fpsLimit : fallback.fpsLimit,
     showWarnings: hasOwn(source, 'showWarnings') ? source.showWarnings : fallback.showWarnings,
     sharpness: hasOwn(source, 'sharpness') ? source.sharpness : fallback.sharpness,
@@ -425,7 +420,6 @@ export const Profiles = Object.freeze({
   SETTINGS_KEYS,
   OUTPUT_RATES,
   RESOLUTIONS,
-  MAX_RESOLUTIONS,
   TARGET_FPS_MIN,
   TARGET_FPS_MAX,
   FPS_LIMIT_PRESETS,
