@@ -202,6 +202,13 @@ export class Player {
     return !!(c.anime && c.cadenceSmoothing && c.periodicRepair !== false && this.slowSource);
   }
 
+  // Held frames are told apart only at 32 ms a frame or more, where animation is drawn on twos and a change after a held
+  // frame is shown as drawn. Game footage in a 60 fps stream repeats frames unevenly (30 to 45 fps of its own), and
+  // there every change after a repeat lost its in-betweens: 60 to 100 pictures a second on 240 Hz instead of 236.
+  heldFrames() {
+    return !!(this.cfg.anime && this.slowSource);
+  }
+
   // Eight source intervals in a row on one side of 32 ms decide; a seek or a dropped frame does not.
   noteSourceInterval(pts) {
     const interval = pts - this.lastSourcePts;
@@ -216,7 +223,7 @@ export class Player {
   buildSpec(width, height) {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
-      guard: !!c.guard, video: this.videoMode(), anime: !!c.anime, tune: null };
+      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), tune: null };
     spec.tune = tuneStore.get(this.backend.tuneKey(spec));
     return spec;
   }
@@ -467,11 +474,22 @@ export class Player {
     this.upscaler.load().catch(e => log('SR', e));
   }
 
+  // Half a source frame's time is the most the upscale may take. When it stops, the Pacer drops its present cost
+  // with a mode change, or nothing would be generated with the cost of an upscale that no longer runs.
+  upscalerTooSlow(now) {
+    const up = this.upscaler;
+    if (up.slowMs) return true;
+    if (!up.tooSlow(this.sourceIntervalMs / this.playbackRate() / 2)) return false;
+    this.pacer?.modeChange(now);
+    return true;
+  }
+
   present(texture, now, { source = -1 } = {}) {
     if (!this.presenter || !this.overlay.fitSupported) return;
     let tex = texture;
     if (this.wantsUpscale() && this.backend.f16 && this.upscaler?.ready
-        && Upscaler.needed(texture.width, texture.height, this.overlay.width, this.overlay.height)) {
+        && Upscaler.needed(texture.width, texture.height, this.overlay.width, this.overlay.height)
+        && !this.upscalerTooSlow(now)) {
       tex = this.upscaler.process(texture, now, this.costSink) || texture;
     }
     let compare = null;
@@ -1019,6 +1037,7 @@ export class Player {
     if (this.wantsUpscale()) {
       if (this.backend && !this.backend.f16) srState = 'unavailable (no f16)';
       else if (!this.upscaler?.ready) srState = 'loading';
+      else if (this.upscaler.slowMs) srState = `off, too slow on this GPU (${this.upscaler.slowMs.toFixed(0)} ms a frame)`;
       else srState = srNeeded ? 'on x2' : 'ready, not needed at this size';
     }
     const engine = this.backend?.class || (this.blocked

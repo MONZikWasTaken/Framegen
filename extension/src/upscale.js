@@ -14,9 +14,21 @@ export class Upscaler {
     this.outputs = new Map();
     this.processed = 0;
     this.pendingCost = false;
+    this.costs = [];
+    this.slowMs = 0;
   }
 
   get ready() { return !!this.sr; }
+
+  // Three timed frames in a row over the budget turn the upscale off for good: it runs on every presented frame, and
+  // at 26 ms a frame (Firefox, 2x to fullscreen) a 30 fps video came out at 25 with nothing generated.
+  tooSlow(budgetMs) {
+    if (this.slowMs) return true;
+    if (this.costs.length < 3 || !(budgetMs > 0) || !this.costs.every(ms => ms > budgetMs)) return false;
+    this.slowMs = Math.min(...this.costs);
+    this.log('SR off, too slow', this.slowMs.toFixed(1), 'ms a frame, budget', budgetMs.toFixed(1));
+    return true;
+  }
   get scale() { return this.sr ? (this.sr.scale || 2) : 2; }
 
   load() {
@@ -68,7 +80,11 @@ export class Upscaler {
       if (ok && result.timing && pacer) {
         this.pendingCost = true;
         this.nudge.wrap(result.timing)
-          .then(ms => { if (Number.isFinite(ms) && ms > 0) pacer.costSample(performance.now(), 'present', ms); })
+          .then(ms => {
+            if (!(Number.isFinite(ms) && ms > 0)) return;
+            this.costs = [...this.costs, ms].slice(-3);
+            pacer.costSample(performance.now(), 'present', ms);
+          })
           .catch(() => {})
           .finally(() => { this.pendingCost = false; });
       }
