@@ -71,6 +71,7 @@ export class Player {
     this.epoch = 0;
     this.rvfc = { id: null, video: null };
     this.paintedFrames = null;
+    this.countGivenUp = false;
     this.rafId = null;
     this.stream = null;
     this.streamKey = '';
@@ -106,7 +107,7 @@ export class Player {
   }
 
   freshStats() {
-    return { fpsWin: [], dropWin: [], drops: 0, factor: 1, inputExhausted: 0, presents: 0 };
+    return { fpsWin: [], dropWin: [], sourceWin: [], drops: 0, factor: 1, inputExhausted: 0, presents: 0 };
   }
 
   get cfg() { return this.settings.cfg; }
@@ -552,6 +553,7 @@ export class Player {
       this.slowSource = false;
       this.sourceRun = 0;
       this.paintedFrames = PaintedFrames.supported(video) ? new PaintedFrames(video) : null;
+      this.countGivenUp = false;
     }
     this.paintedFrames?.restart();
     this.video = video;
@@ -687,6 +689,7 @@ export class Player {
     frames.anchor(Number(metadata?.mediaTime) * 1000, Number(metadata?.presentedFrames));
     if (frames.usable) return;
     this.paintedFrames = null;
+    this.countGivenUp = true;
     log('painted frame count does not follow the video, frames from the callbacks');
     this.resetPipeline('frame count', false);
   }
@@ -717,6 +720,9 @@ export class Player {
     try {
       const now = performance.now();
       const { pts, skipped } = timing(now);
+      const taken = this.stats.sourceWin;
+      taken.push({ at: now, skipped });
+      while (taken[0].at < now - 1000) taken.shift();
       if (!video.videoWidth || !video.videoHeight) return;
       if (this.cfg.fg && !this.interpolationReady && !this.kernelsReady) {
         this.prepareInterpolation(this.backend).catch(e => {
@@ -1062,6 +1068,16 @@ export class Player {
     ].join('  ·  ');
   }
 
+  // Which signal brings the source frames, how many came in the last second and how many the video showed in between
+  // that were never taken: where a 60 fps video reads 25 taken, the browser is not handing its frames over.
+  intakeLine() {
+    const now = performance.now();
+    const taken = this.stats.sourceWin.filter(f => f.at >= now - 1000);
+    const missed = taken.reduce((sum, f) => sum + f.skipped, 0);
+    const via = this.paintedFrames ? 'painted count' : this.countGivenUp ? 'video callbacks (painted count given up)' : 'video callbacks';
+    return `frames: ${via} · taken: ${taken.length}/s · missed: ${missed}/s`;
+  }
+
   statusLines() {
     const c = this.cfg;
     const r = this.report();
@@ -1093,6 +1109,7 @@ export class Player {
       lines.push(
         `out: ${this.stats.fpsWin.length}fps · factor ×${this.stats.factor}`,
         `browser callbacks: ${r.display.measured ? r.display.display_hz + 'Hz' : 'measuring'} · source: ${r.source_hz ? r.source_hz.toFixed(2) : '?'}fps`,
+        this.intakeLine(),
         `pair: ${r.pair_cost_ms.toFixed(1)}ms · mid: ${r.mid_cost_ms.toFixed(1)}ms @ ${c.res}p · present: ${r.present_cost_ms.toFixed(1)}ms`,
         `delay: ${r.delay_ms.toFixed(0)}ms · drops: ${this.stats.drops} · queue: ${r.queued}`,
         `VRAM pool: ~${pool.toFixed(0)}MB${this.spec?.video ? ' · video mode (lookahead)' : ''}`);
