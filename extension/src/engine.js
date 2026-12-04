@@ -38,10 +38,11 @@ export const tuneStore = {
 
 // The kernels the extension's configurations compile (realtime at 720p and 1080p, the 720 rung, cadence smoothing with
 // its composite), recorded with engine 0.1.3; what a device compiles beyond them is remembered in kernelStore.
-const DEFAULT_KERNELS = ['avgpool', 'binary', 'blendmix', 'chcopy', 'classify', 'convex', 'film', 'gm_box_h', 'gm_box_v',
-  'gm_composite', 'gm_cost', 'gm_fit_reduce', 'gm_fit_solve', 'gm_mask', 'gm_select', 'gm_stats', 'gm_trust', 'grad',
-  'interp', 'keep_static', 'keep_static_age', 'keep_static_age_tex', 'luma', 'render_static', 'render_tex', 'sad',
-  'skreduce', 'tconv', 'tconv32', 'tex_down', 'tex_in', 'tex_out', 'unary', 'warp'];
+const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'classify', 'classify_cells',
+  'classify_move', 'classify_sum', 'convex', 'film', 'gm_box_h', 'gm_box_v', 'gm_composite', 'gm_cost', 'gm_fit_reduce',
+  'gm_fit_solve', 'gm_mask', 'gm_select', 'gm_stats', 'gm_trust', 'grad', 'interp', 'keep_static', 'keep_static_age',
+  'keep_static_age_tex', 'luma', 'render_static', 'render_tex', 'sad', 'skreduce', 'tconv', 'tconv32', 'tex_down',
+  'tex_in', 'tex_out', 'unary', 'warp'];
 // Kernels compiled per animation frame: Chrome compiles in the process that composites the page, about 20 ms a kernel
 // on a site whose shader cache is cold (the cache is per site), so a stream's worth at once froze the video for a second.
 const KERNELS_PER_FRAME = 2;

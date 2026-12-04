@@ -156,7 +156,9 @@ export class TickSource {
 }
 
 /** GPU cost samples for the Pacer from the frames' own work: a timed push and a timed generate every `every` calls,
- * plus every probe the Pacer asks for. Replaces `stream.push` and `stream.generate` in the host's loop. A sample that
+ * plus every probe the Pacer asks for. Replaces `stream.push` and `stream.generate` in the host's loop; call `push`
+ * after `pacer.sourceFrame` for the same frame: a pair the Pacer will not generate from is pushed idle, except the one
+ * the pair sample is due on (`pacer` may be any object with `costSample` and, for that, `wantsPair`). A sample that
  * did not land is taken again on the next call: a request that wrote nothing has no cost (in video mode the requests
  * of an interval start with the re-timing of a real frame, and a fixed stride over 2 or 5 requests an interval only
  * ever met those), and the Pacer refuses samples inside a settle window. Without a sample Auto stays on the seeds. */
@@ -169,7 +171,14 @@ export class CostSampler {
   push(stream, slot, pts) {
     const stride = this.pushes++ % this.every === 0;
     if (stride) this.missed.pair = 0;
-    if (stride || this.due.pair) {
+    // The pair sample keeps its stride through the pairs nothing is generated from: the Pacer decides with it whether
+    // the GPU has time for a pair, and an estimate that went up would otherwise never come down. A sample that did
+    // not land waits for a pair that is wanted or for the next stride. A host may hand in its own sink for the
+    // samples instead of the Pacer: without `wantsPair` every pair is run
+    const wanted = !this.pacer.wantsPair || this.pacer.wantsPair();
+    const sampled = stride || (this.due.pair && wanted);
+    if (!sampled && !wanted) return stream.pushIdle(slot, pts);
+    if (sampled) {
       const p = stream.pushTimed(slot, pts);
       this.take('pair', p.cost);
       return p;
