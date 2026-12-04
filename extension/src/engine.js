@@ -156,7 +156,7 @@ export class EngineBackend {
       mode: spec.video ? 'video' : 'realtime',
       cadence: spec.video,
       sceneCut: { threshold: SCENE_CUT },
-      heldFrames: spec.anime ? HELD_FRAMES : null,
+      heldFrames: spec.held ? HELD_FRAMES : null,
       inputs: INPUT_SLOTS,
       outputs: OUTPUT_SLOTS,
     };

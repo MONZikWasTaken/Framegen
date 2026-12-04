@@ -202,6 +202,13 @@ export class Player {
     return !!(c.anime && c.cadenceSmoothing && c.periodicRepair !== false && this.slowSource);
   }
 
+  // Held frames are told apart only at 32 ms a frame or more, where animation is drawn on twos and a change after a held
+  // frame is shown as drawn. Game footage in a 60 fps stream repeats frames unevenly (30 to 45 fps of its own), and
+  // there every change after a repeat lost its in-betweens: 60 to 100 pictures a second on 240 Hz instead of 236.
+  heldFrames() {
+    return !!(this.cfg.anime && this.slowSource);
+  }
+
   // Eight source intervals in a row on one side of 32 ms decide; a seek or a dropped frame does not.
   noteSourceInterval(pts) {
     const interval = pts - this.lastSourcePts;
@@ -216,7 +223,7 @@ export class Player {
   buildSpec(width, height) {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
-      guard: !!c.guard, video: this.videoMode(), anime: !!c.anime, tune: null };
+      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), tune: null };
     spec.tune = tuneStore.get(this.backend.tuneKey(spec));
     return spec;
   }
