@@ -7,6 +7,7 @@ import { loadEngine, tuneStore, SIZES } from './engine.js';
 import { makeReadable, isCorsError } from './capture.js';
 import { Presenter } from './present.js';
 import { Upscaler } from './upscale.js';
+import { PaintedFrames } from './painted-frames.js';
 import { t, tEnglish } from './i18n.js';
 
 const url = p => chrome.runtime.getURL(p);
@@ -69,6 +70,7 @@ export class Player {
     this.running = false;
     this.epoch = 0;
     this.rvfc = { id: null, video: null };
+    this.paintedFrames = null;
     this.rafId = null;
     this.stream = null;
     this.streamKey = '';
@@ -234,6 +236,7 @@ export class Player {
       : c.factor === 'target' ? { target: c.targetFps } : { factor: Number(c.factor) };
     const w = this.spec?.width || 848, h = this.spec?.height || 480;
     return {
+      ...this.backend?.pacerDefaults(),
       mode,
       fpsLimit: c.factor === 'auto' ? c.fpsLimit : null,
       limitToDisplay: c.limitToDisplay !== false,
@@ -346,6 +349,7 @@ export class Player {
   resetPipeline(reason, hideCanvas) {
     const now = performance.now();
     this.resetSlots();
+    this.paintedFrames?.restart();
     this.poolDims = null;
     if (this.stream) { try { this.stream.reset(); } catch (e) { log('stream reset', e); } }
     if (this.pacer) {
@@ -544,7 +548,12 @@ export class Player {
     this.running = false;
     const epoch = this.cancelLoops();
     this.preparing(true);
-    if (this.video !== video) { this.slowSource = false; this.sourceRun = 0; }
+    if (this.video !== video) {
+      this.slowSource = false;
+      this.sourceRun = 0;
+      this.paintedFrames = PaintedFrames.supported(video) ? new PaintedFrames(video) : null;
+    }
+    this.paintedFrames?.restart();
     this.video = video;
     this.watch(video);
     await this.ensureBackend();
@@ -666,17 +675,48 @@ export class Player {
   }
 
   // ---------- source frames ----------
-  async onVideoFrame(metadata, epoch) {
+  onVideoFrame(metadata, epoch) {
     this.armVideoFrames(epoch);
+    // where the count of painted frames finds the frames, a callback only brings their media time
+    if (this.paintedFrames) return this.onFrameTime(metadata);
+    if (this.frameWanted()) return this.takeFrame(epoch, at => this.callbackTiming(metadata, at));
+  }
+
+  onFrameTime(metadata) {
+    const frames = this.paintedFrames;
+    frames.anchor(Number(metadata?.mediaTime) * 1000, Number(metadata?.presentedFrames));
+    if (frames.usable) return;
+    this.paintedFrames = null;
+    log('painted frame count does not follow the video, frames from the callbacks');
+    this.resetPipeline('frame count', false);
+  }
+
+  frameWanted() {
     const video = this.video;
     if (video.videoWidth !== this.overlay.sourceWidth || video.videoHeight !== this.overlay.sourceHeight) this.layoutOverlay(null);
-    if (!this.overlay.fitSupported) return;
-    if (!this.needsCanvas()) { this.overlay.passthrough(); return; }
-    if (this.busyEpoch !== null) return;
+    if (!this.overlay.fitSupported) return false;
+    if (!this.needsCanvas()) { this.overlay.passthrough(); return false; }
+    return this.busyEpoch === null;
+  }
+
+  callbackTiming(metadata, now) {
+    const pts = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime * 1000 : now * this.playbackRate();
+    const presented = Number(metadata?.presentedFrames);
+    let skipped = 0;
+    if (Number.isFinite(presented)) {
+      if (this.lastPresentedFrames !== null && presented - this.lastPresentedFrames > 1) skipped = presented - this.lastPresentedFrames - 1;
+      this.lastPresentedFrames = presented;
+    }
+    return { pts, skipped };
+  }
+
+  async takeFrame(epoch, timing) {
+    const video = this.video;
     this.busyEpoch = epoch;
     let stream;
     try {
       const now = performance.now();
+      const { pts, skipped } = timing(now);
       if (!video.videoWidth || !video.videoHeight) return;
       if (this.cfg.fg && !this.interpolationReady && !this.kernelsReady) {
         this.prepareInterpolation(this.backend).catch(e => {
@@ -693,17 +733,10 @@ export class Player {
         this.ensurePacer();
         this.pacer.modeChange(performance.now());
       }
-      const pts = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime * 1000 : now * this.playbackRate();
       this.noteSourceInterval(pts);
       const [w, h] = this.poolDimsNow();
       this.ensureStream(w, h);
       stream = this.stream;
-      const presented = Number(metadata?.presentedFrames);
-      let skipped = 0;
-      if (Number.isFinite(presented)) {
-        if (this.lastPresentedFrames !== null && presented - this.lastPresentedFrames > 1) skipped = presented - this.lastPresentedFrames - 1;
-        this.lastPresentedFrames = presented;
-      }
       if (this.lastPts !== null && pts > this.lastPts) {
         const d = (pts - this.lastPts) / (skipped + 1);
         if (d > 1 && d < 500) this.sourceIntervalMs = this.sourceIntervalMs * 0.9 + d * 0.1;
@@ -827,6 +860,8 @@ export class Player {
       this.hooks.onUiTick(now, rect);
     }
     if (!this.needsCanvas()) { this.overlay.passthrough(); return; }
+    const frames = this.paintedFrames;
+    if (frames && frames.pending() && this.frameWanted()) this.takeFrame(this.epoch, at => frames.take(at, this.playbackRate()));
     if (!this.cfg.fg || !this.stream || !this.pacer) return;
     const tick = this.pacer.tick(now);
     if (tick.present) {
