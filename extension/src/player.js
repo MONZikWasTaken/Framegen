@@ -474,11 +474,22 @@ export class Player {
     this.upscaler.load().catch(e => log('SR', e));
   }
 
+  // Half a source frame's time is the most the upscale may take. When it stops, the Pacer drops its present cost
+  // with a mode change, or nothing would be generated with the cost of an upscale that no longer runs.
+  upscalerTooSlow(now) {
+    const up = this.upscaler;
+    if (up.slowMs) return true;
+    if (!up.tooSlow(this.sourceIntervalMs / this.playbackRate() / 2)) return false;
+    this.pacer?.modeChange(now);
+    return true;
+  }
+
   present(texture, now, { source = -1 } = {}) {
     if (!this.presenter || !this.overlay.fitSupported) return;
     let tex = texture;
     if (this.wantsUpscale() && this.backend.f16 && this.upscaler?.ready
-        && Upscaler.needed(texture.width, texture.height, this.overlay.width, this.overlay.height)) {
+        && Upscaler.needed(texture.width, texture.height, this.overlay.width, this.overlay.height)
+        && !this.upscalerTooSlow(now)) {
       tex = this.upscaler.process(texture, now, this.costSink) || texture;
     }
     let compare = null;
@@ -1026,6 +1037,7 @@ export class Player {
     if (this.wantsUpscale()) {
       if (this.backend && !this.backend.f16) srState = 'unavailable (no f16)';
       else if (!this.upscaler?.ready) srState = 'loading';
+      else if (this.upscaler.slowMs) srState = `off, too slow on this GPU (${this.upscaler.slowMs.toFixed(0)} ms a frame)`;
       else srState = srNeeded ? 'on x2' : 'ready, not needed at this size';
     }
     const engine = this.backend?.class || (this.blocked
