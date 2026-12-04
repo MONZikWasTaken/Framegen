@@ -293,7 +293,8 @@ export class Player {
       if (replacing) this.pacer.modeChange(now);
       const pacer = this.pacer, stream = this.stream;
       this.costSink = { costSample: (...sample) =>
-        this.stream === stream && this.pacer === pacer && pacer.costSample(...sample) };
+        this.stream === stream && this.pacer === pacer && pacer.costSample(...sample),
+      wantsPair: () => pacer.wantsPair() };
       this.costs = new this.backend.adapters.CostSampler(this.costSink, this.backend.nudge);
     }
     log('stream', `${width}x${height}`, spec.video ? 'video' : 'realtime', `rung ${spec.res}`, `repair ${spec.repair}`, spec.tune ? 'tuned' : 'untuned', this.backend.class);
