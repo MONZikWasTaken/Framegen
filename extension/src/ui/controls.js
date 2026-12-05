@@ -206,7 +206,13 @@ const CSS = `
     text-decoration:none;border-radius:4px;transition:color .12s}
   .fc-engine-link b{color:#a3a8af;font-weight:600;transition:color .12s}
   .fc-engine-link:hover,.fc-engine-link:hover b{color:#f2f3f3}
-  .fc-engine-link:focus-visible{outline:2px solid #19c37d;outline-offset:2px}`;
+  .fc-engine-link:focus-visible{outline:2px solid #19c37d;outline-offset:2px}
+  /* Firefox stalls the display while a moving, filtered or will-change layer shows over the canvas */
+  @supports (-moz-appearance:none){
+    .fc-controls-root .fc-controls-stage{transform:none!important;transition:none!important;will-change:auto!important}
+    .fc-controls-root .fc-control-surface{filter:none!important}
+    .fc-controls-root .fc-settings-clip{will-change:auto!important}
+  }`;
 
 export class Controls {
   constructor({ version, settings, host, log }) {

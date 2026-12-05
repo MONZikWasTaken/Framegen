@@ -1,10 +1,7 @@
-// Firefox runs requestVideoFrameCallback when the playback position updates, once in 40 ms: of a 30 fps video 25 frames
-// a second reach the callback, of a 60 fps one 25 as well, and the rest were never seen. Its count of painted frames
-// moves with every frame, so there a display tick asks the count for a new frame, and the callbacks that do arrive give
-// the media time: how long a frame lasts, and how far the video has really gone.
+// Firefox calls requestVideoFrameCallback only when the playback position updates, not per frame; mozPaintedFrames
+// moves per frame, so the count finds the frames and the callbacks give their media time.
 const RATIOS = 15, RATIOS_MIN = 9;
-// callbacks 40 ms apart: a count that never moved is given up in 0.4 s, one that stopped in 3 s (while the browser
-// compiles pipelines it paints nothing for half a second, and the video plays on)
+// in callbacks; a count that stopped waits longer: Firefox paints nothing while it compiles pipelines
 const DEAD_ANCHORS = 10, STOPPED_ANCHORS = 75;
 const AHEAD_ANCHORS = 25;
 
@@ -26,7 +23,6 @@ export class PaintedFrames {
     this.restart();
   }
 
-  // A seek, a new source, another playback rate: the count and the media time start over.
   restart() {
     this.count = -1;
     this.pts = 0;
@@ -49,8 +45,6 @@ export class PaintedFrames {
     return this.video.mozPaintedFrames !== this.count;
   }
 
-  // The frame on screen is a new one: its presentation time in media milliseconds and the frames since the last one
-  // taken that nobody saw.
   take(now, rate) {
     const count = this.video.mozPaintedFrames;
     let step = count - this.count;
@@ -73,8 +67,6 @@ export class PaintedFrames {
     return { pts: this.pts, skipped: step - 1 };
   }
 
-  // A callback: the media time of the frame on screen and the browser's own count of frames. Two callbacks in a row
-  // are a few whole frames apart; the count says roughly how many, and the media time then how long a frame is.
   anchor(mediaMs, presented) {
     if (!Number.isFinite(mediaMs)) return;
     const count = this.video.mozPaintedFrames;
@@ -85,7 +77,6 @@ export class PaintedFrames {
     this.anchorCount = count;
     this.anchorPresented = presented;
     if (!(delta > 0 && delta < 500)) return;
-    // media time moves and the count stands: the count is switched off
     this.dead = stood ? this.dead + 1 : 0;
     if (!stood) this.moved = true;
     if (this.dead >= (this.moved ? STOPPED_ANCHORS : DEAD_ANCHORS)) this.usable = false;
@@ -96,7 +87,6 @@ export class PaintedFrames {
     if (this.recent.length < RATIOS_MIN) return;
     const coarse = median(this.recent.map(r => r.ratio));
     if (!this.frameMs || Math.abs(this.frameMs / coarse - 1) > 0.25) {
-      // the first seconds of a video, or its frame rate has changed (another quality)
       this.span = 0;
       this.spanFrames = 0;
       for (const r of this.recent) this.tally(r.delta, coarse);
@@ -109,9 +99,7 @@ export class PaintedFrames {
     if (this.count >= 0) this.follow((mediaMs - this.pts) / this.frameMs - (count - this.count) - this.missed);
   }
 
-  // How many frames the times handed out are behind the video. A frame the compositor never painted is not in the
-  // count while the media time has moved past it: seen at two callbacks in a row, the next frame taken carries it as
-  // skipped. One callback alone is the callback and the count read at different moments.
+  // a lead seen at one callback alone is the callback and the count read at different moments, not a missed frame
   follow(behind) {
     if (this.bias === null) { this.bias = behind; return; }
     const off = behind - this.bias;
@@ -121,7 +109,6 @@ export class PaintedFrames {
     } else {
       this.lastOff = off;
     }
-    // a count that keeps running ahead of the video is made up
     this.aheadRun = off <= -1.5 ? this.aheadRun + 1 : 0;
     if (this.aheadRun >= AHEAD_ANCHORS) this.usable = false;
   }

@@ -679,7 +679,6 @@ export class Player {
   // ---------- source frames ----------
   onVideoFrame(metadata, epoch) {
     this.armVideoFrames(epoch);
-    // where the count of painted frames finds the frames, a callback only brings their media time
     if (this.paintedFrames) return this.onFrameTime(metadata);
     if (this.frameWanted()) return this.takeFrame(epoch, at => this.callbackTiming(metadata, at));
   }
@@ -1068,8 +1067,6 @@ export class Player {
     ].join('  ·  ');
   }
 
-  // Which signal brings the source frames, how many came in the last second and how many the video showed in between
-  // that were never taken: where a 60 fps video reads 25 taken, the browser is not handing its frames over.
   intakeLine() {
     const now = performance.now();
     const taken = this.stats.sourceWin.filter(f => f.at >= now - 1000);

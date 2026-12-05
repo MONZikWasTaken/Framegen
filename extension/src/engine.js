@@ -171,9 +171,7 @@ export class EngineBackend {
     return this.engine.stream(this.model, this.sessionOptions(spec), this.streamOptions(spec));
   }
 
-  // What this browser needs of every Pacer (Firefox: canvas presents no closer than 7 ms). setOptions replaces all
-  // options: given at construction only, these were gone after the first update, and Auto in Firefox went on to
-  // present on every tick of a 240 Hz display.
+  // setOptions replaces all options, so every update must carry these too
   pacerDefaults() {
     return this.adapters.pacerDefaults();
   }
