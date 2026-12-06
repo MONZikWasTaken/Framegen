@@ -206,6 +206,7 @@ import { bindLanguageSelect, getLanguage, initLanguage, onLanguageChange, t, tra
       res: Number($('res').value),
       maxRes: Number($('maxRes').value),
       sharpness: Number($('sharpness').value),
+      hdrPeak: Number($('hdrPeak').value),
       pictureMode: $('pictureMode').value,
     };
     for (const key of BOOLEAN_FIELDS) candidate[key] = $(key).checked;
@@ -222,6 +223,7 @@ import { bindLanguageSelect, getLanguage, initLanguage, onLanguageChange, t, tra
     $('res').value = String(clean.res);
     $('maxRes').value = String(clean.maxRes);
     $('sharpness').value = String(clean.sharpness);
+    $('hdrPeak').value = String(clean.hdrPeak);
     $('pictureMode').value = clean.pictureMode;
     for (const key of BOOLEAN_FIELDS) $(key).checked = clean[key];
     syncChoices();

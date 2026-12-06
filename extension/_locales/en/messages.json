@@ -380,6 +380,15 @@
   "upscale_short_hint": {
     "message": "2× neural resolution boost"
   },
+  "hdr_peak": {
+    "message": "HDR peak"
+  },
+  "hdr_peak_short_hint": {
+    "message": "The brightest patch that still outshines its left one"
+  },
+  "hdr_peak_hint": {
+    "message": "How far highlights rise above SDR white. Past what the display can show they clip and turn flat and pale; the test strip in the player's Picture panel shows where that is."
+  },
   "hdr_short_hint": {
     "message": "Brighter highlights on HDR displays"
   },

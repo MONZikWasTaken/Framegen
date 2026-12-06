@@ -60,7 +60,7 @@ function fixture() {
     },
     async loadModel() { interp.models++; },
     precompile: async () => {},
-    sessionOptions: () => ({}), tuneKey: () => 'fake',
+    sessionOptions: () => ({}), tuneKey: () => 'fake', pacerDefaults: () => ({}),
     openStream({ width, height }) {
       interp.streams++;
       const fgTexture = { width, height };
@@ -336,3 +336,28 @@ for (const waitingOn of ['classification', 'cadence stats']) {
     player.stop();
   });
 }
+
+test('with a count of painted frames the ticks take the frames and the callbacks only time them', async () => {
+  const { player, video, writes, frame } = fixture();
+  Object.assign(video, { mozPaintedFrames: 10, isConnected: true });
+  await player.start(video);
+  player.nextUiAt = Infinity;
+  const probed = writes.length;
+  await frame(1);
+  assert.equal(writes.length, probed, 'a callback takes no frame');
+  player.tickBody(0);
+  assert.equal(writes.length, probed + 1);
+  player.tickBody(4);
+  assert.equal(writes.length, probed + 1, 'the same frame is still on screen');
+  video.mozPaintedFrames = 11;
+  player.tickBody(8);
+  assert.equal(writes.length, probed + 2);
+
+  player.paintedFrames.usable = false;
+  await frame(2);
+  assert.equal(player.paintedFrames, null);
+  assert.equal(writes.length, probed + 2);
+  await frame(3);
+  assert.equal(writes.length, probed + 3, 'the callbacks take the frames again');
+  player.stop();
+});

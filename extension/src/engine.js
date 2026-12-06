@@ -171,8 +171,13 @@ export class EngineBackend {
     return this.engine.stream(this.model, this.sessionOptions(spec), this.streamOptions(spec));
   }
 
+  // setOptions replaces all options, so every update must carry these too
+  pacerDefaults() {
+    return this.adapters.pacerDefaults();
+  }
+
   createPacer(options) {
-    return new this.mod.FhPacer({ ...this.adapters.pacerDefaults(), ...options });
+    return new this.mod.FhPacer(options);
   }
 
   async autotune(spec) {
