@@ -17,7 +17,7 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   return o;
 }`;
 
-function fragment(sharpness, hdr, mode) {
+function fragment(sharpness, hdr, mode, peak = 2) {
   sharpness = Math.max(sharpness, pictureMode(mode).detail);
   const sampleColor = sharpness ? `
 fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
@@ -36,9 +36,13 @@ fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
 @fragment fn fs(v: VOut) -> @location(0) vec4<f32> {
   let c = grade(sampleColor(v.uv));
   let lin = pow(max(c, vec3(0.0)), vec3(2.2));
-  let y = max(lin.r, max(lin.g, lin.b));
+  // driven by luminance, not the brightest channel: a saturated fill (a yellow logo, a red shirt) has a channel at
+  // white and would glow like a highlight. One gain for all channels keeps the hue, and no channel passes the peak,
+  // which is set to what the display can show: past it the display clips each channel on its own, hue goes to
+  // white and gradation flat
+  let y = dot(lin, vec3(0.2126, 0.7152, 0.0722));
   let t = smoothstep(0.35, 1.0, y);
-  let gain = 1.0 + 2.2 * t * t;
+  let gain = 1.0 + ${(peak - 1).toFixed(3)} * t * t;
   return vec4(pow(lin * gain, vec3(1.0 / 2.2)), 1.0);
 }` : `
 @fragment fn fs(v: VOut) -> @location(0) vec4<f32> {
@@ -61,7 +65,7 @@ export class Presenter {
   }
 
   // Returns whether HDR output is on after this configuration.
-  configure({ hdr, sharpness, pictureMode: mode = 'original' }) {
+  configure({ hdr, hdrPeak = 2, sharpness, pictureMode: mode = 'original' }) {
     let hdrOn = !!hdr;
     try {
       this.ctx.configure({ device: this.device, format: hdrOn ? 'rgba16float' : 'rgba8unorm', alphaMode: 'opaque',
@@ -84,7 +88,7 @@ export class Presenter {
     this.invalidate();
     const gen = (this.gen || 0) + 1;
     this.gen = gen;
-    this.ready = Promise.all([pipeline(fragment(sharpness, hdrOn, mode)), pipeline(fragment(0, false, 'original'))])
+    this.ready = Promise.all([pipeline(fragment(sharpness, hdrOn, mode, hdrPeak)), pipeline(fragment(0, false, 'original'))])
       .then(([pipe, sourcePipe]) => {
         if (this.gen !== gen) return;
         this.pipe = pipe;
@@ -94,6 +98,39 @@ export class Presenter {
       .catch(e => this.log('present pipeline', e));
     this.hdr = hdrOn;
     return hdrOn;
+  }
+
+  // Draws `levels` (multiples of SDR white, encoded as the HDR present encodes them) side by side on `canvas`, so the
+  // viewer can see the last level the display still tells apart from the one before. Returns false on an SDR canvas.
+  async drawLevels(canvas, levels) {
+    const ctx = canvas.getContext('webgpu');
+    try {
+      ctx.configure({ device: this.device, format: 'rgba16float', alphaMode: 'opaque', colorSpace: 'srgb',
+        toneMapping: { mode: 'extended' } });
+    } catch {
+      return false;
+    }
+    const values = levels.map(l => Math.pow(l, 1 / 2.2).toFixed(4)).join(', ');
+    const module = this.device.createShaderModule({ code: `
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  return vec4(p[i], 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  var v = array<f32, ${levels.length}>(${values});
+  let i = min(u32(pos.x / ${(canvas.width / levels.length).toFixed(3)}), ${levels.length - 1}u);
+  return vec4(vec3(v[i]), 1.0);
+}` });
+    const pipe = await this.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } });
+    const enc = this.device.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(),
+      loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    pass.setPipeline(pipe);
+    pass.draw(3);
+    pass.end();
+    this.device.queue.submit([enc.finish()]);
+    return true;
   }
 
   // Bind groups belong to the pipeline whose layout made them, so each pipeline keeps its own cache.

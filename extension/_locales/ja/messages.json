@@ -380,6 +380,15 @@
   "upscale_short_hint": {
     "message": "AIで解像度を2倍に拡大"
   },
+  "hdr_peak": {
+    "message": "HDRピーク"
+  },
+  "hdr_peak_short_hint": {
+    "message": "左隣より明るく見える最も明るいパッチを選択"
+  },
+  "hdr_peak_hint": {
+    "message": "ハイライトをSDRの白からどこまで明るくするか。ディスプレイが表示できる範囲を超えると白飛びし、階調が失われて色が薄くなります。プレーヤーの画質パネルにあるテストパッチで限界を確認できます。"
+  },
   "hdr_short_hint": {
     "message": "HDR画面の明部を明るく"
   },

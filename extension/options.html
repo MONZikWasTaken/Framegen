@@ -271,6 +271,21 @@
             </div>
             <input id="hdr" name="hdr" class="switch" type="checkbox" aria-describedby="hdrHint">
           </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label id="hdrPeakLabel" for="hdrPeak" data-i18n="hdr_peak">HDR peak</label>
+              <p id="hdrPeakHint" data-i18n="hdr_peak_hint">How far highlights rise above SDR white. Past what the display can show they clip and turn flat and pale; the test strip in the player's Picture panel shows where that is.</p>
+            </div>
+            <select id="hdrPeak" name="hdrPeak" class="choice-source" tabindex="-1" aria-hidden="true">
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+              <option value="3">3×</option>
+              <option value="4">4×</option>
+            </select>
+            <div class="segmented" data-choice="hdrPeak" role="radiogroup"
+              aria-labelledby="hdrPeakLabel" aria-describedby="hdrPeakHint"></div>
+          </div>
         </section>
 
         <section id="player" class="settings-section" aria-labelledby="playerHeading">

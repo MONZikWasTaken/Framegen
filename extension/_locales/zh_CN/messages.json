@@ -380,6 +380,15 @@
   "upscale_short_hint": {
     "message": "神经网络两倍超分"
   },
+  "hdr_peak": {
+    "message": "HDR 峰值"
+  },
+  "hdr_peak_short_hint": {
+    "message": "选仍比左侧更亮的最亮色块"
+  },
+  "hdr_peak_hint": {
+    "message": "高光相对 SDR 白提升的幅度。超出显示器能显示的范围后会被截断，层次变平、颜色发白；播放器画质面板中的测试色条可显示这一界限。"
+  },
   "hdr_short_hint": {
     "message": "提升 HDR 画面的高光亮度"
   },
