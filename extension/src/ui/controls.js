@@ -115,6 +115,9 @@ const CSS = `
   .fc-seg button:hover{color:#f4f5f5}
   .fc-seg button:focus-visible{outline:2px solid var(--fc-green);outline-offset:1px}
   .fc-seg button[aria-checked="true"]{background:#33373c;color:#fff}
+  .fc-peak{display:flex;flex-direction:column;gap:4px;flex:none}
+  .fc-peak canvas{width:196px;height:8px;padding:0 3px;box-sizing:border-box;border-radius:2px}
+  .fc-peak canvas[hidden]{display:none}
   .fc-version{color:#747980;font:400 10px/1 system-ui}
   .fc-icon-link{width:28px;height:28px;display:flex;align-items:center;justify-content:center;
     border-radius:7px;color:#92979e;text-decoration:none;outline:none;
@@ -594,6 +597,10 @@ export class Controls {
         <input class="fc-sw" type="checkbox" id="fcSR"></label>
       <label class="fc-row"><span>HDR<small data-i18n="hdr_short_hint">Brighter highlights on HDR displays</small></span>
         <input class="fc-sw" type="checkbox" id="fcHDR"></label>
+      <div class="fc-row" id="fcHdrPeakRow"><span><span data-i18n="hdr_peak">HDR peak</span>
+        <small data-i18n="hdr_peak_short_hint">The brightest patch that still outshines its left one</small></span>
+        <div class="fc-peak"><canvas id="fcHdrLevels" width="190" height="8" hidden></canvas>
+        <div class="fc-seg" id="fcHdrPeak" role="radiogroup" aria-label="HDR peak" data-i18n-aria-label="hdr_peak"></div></div></div>
       </div>
       <div class="fc-view" data-view="settings">
       <div class="fc-row fc-profile-row"><span><span data-i18n="profile">Profile</span><small data-i18n="profile_short_hint">Apply a saved setup</small></span>
@@ -678,6 +685,13 @@ export class Controls {
       button.dataset.i18n = label;
       sharpness.append(button);
     });
+    const peak = q('#fcHdrPeak');
+    for (const value of Profiles.HDR_PEAKS) {
+      const button = radioButton();
+      button.dataset.value = String(value);
+      button.textContent = `${value}×`;
+      peak.append(button);
+    }
     this.clip.appendChild(panel);
     this.panel = panel;
     this.enhanceCustomSelects(panel);
@@ -707,6 +721,10 @@ export class Controls {
     q('#fcAutoStart').onchange = e => set({ autoStart: e.currentTarget.checked });
     q('#fcSR').onchange = e => set({ sr: e.currentTarget.checked });
     q('#fcHDR').onchange = e => set({ hdr: e.currentTarget.checked });
+    q('#fcHdrPeak').onclick = e => {
+      const option = e.target.closest('button');
+      if (option) set({ hdrPeak: Number(option.dataset.value) });
+    };
     q('#fcLooks').onclick = e => {
       const look = e.target.closest('.fc-look');
       if (look) set({ pictureMode: look.dataset.mode });
@@ -751,6 +769,15 @@ export class Controls {
     const hdr = panel.querySelector('#fcHDR');
     hdr.checked = cfg.hdr;
     if (!this.host.hdrSupported()) { hdr.disabled = true; hdr.style.opacity = '.35'; }
+    for (const option of panel.querySelectorAll('#fcHdrPeak button')) {
+      option.setAttribute('aria-checked', String(Number(option.dataset.value) === cfg.hdrPeak));
+    }
+    panel.querySelector('#fcHdrPeakRow').hidden = !(cfg.hdr && this.host.hdrSupported());
+    const levels = panel.querySelector('#fcHdrLevels');
+    if (cfg.hdr && levels.hidden && !this.levelsPending) {
+      this.levelsPending = true;
+      this.host.drawHdrLevels(levels).then(drawn => { levels.hidden = !drawn; this.levelsPending = false; });
+    }
     this.syncProfileSelection();
   }
 

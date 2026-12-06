@@ -103,6 +103,7 @@ export async function boot() {
         onOpenAdvanced: () => openAdvancedSettings(),
         activeVideo,
         hdrSupported: () => player.sys.hdrOk,
+        drawHdrLevels: canvas => player.drawHdrLevels(canvas),
         statusLines: () => player.statusLines(),
       },
     });

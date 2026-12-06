@@ -6,6 +6,7 @@ import { log } from './log.js';
 import { loadEngine, tuneStore, SIZES } from './engine.js';
 import { makeReadable, isCorsError } from './capture.js';
 import { Presenter } from './present.js';
+import { Profiles } from './profiles.js';
 import { Upscaler } from './upscale.js';
 import { PaintedFrames } from './painted-frames.js';
 import { t, tEnglish } from './i18n.js';
@@ -40,7 +41,7 @@ function planWarning(plan, message = t) {
 
 export const STREAM_KEYS = ['res', 'maxRes', 'anime', 'periodicRepair', 'cadenceSmoothing', 'guard', 'renderCubic', 'sr'];
 export const PACER_KEYS = ['factor', 'targetFps', 'fpsLimit', 'limitToDisplay', 'fillDisplay', 'motionAdaptive', 'anime', 'cadenceSmoothing', 'periodicRepair'];
-export const PRESENT_KEYS = ['hdr', 'sharpness', 'pictureMode'];
+export const PRESENT_KEYS = ['hdr', 'hdrPeak', 'sharpness', 'pictureMode'];
 export const MODE_KEYS = ['fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'compare'];
 
 const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
@@ -466,7 +467,13 @@ export class Player {
 
   configurePresenter() {
     if (!this.presenter) return;
-    this.sys.hdrOn = this.presenter.configure({ hdr: this.cfg.hdr && this.sys.hdrOk, sharpness: this.cfg.sharpness, pictureMode: this.cfg.pictureMode });
+    this.sys.hdrOn = this.presenter.configure({ hdr: this.cfg.hdr && this.sys.hdrOk, hdrPeak: this.cfg.hdrPeak, sharpness: this.cfg.sharpness, pictureMode: this.cfg.pictureMode });
+  }
+
+  // Resolves false while nothing is presented yet or the canvas cannot be HDR.
+  drawHdrLevels(canvas) {
+    if (!this.presenter || !this.sys.hdrOk) return Promise.resolve(false);
+    return this.presenter.drawLevels(canvas, Profiles.HDR_PEAKS).catch(() => false);
   }
 
   wantsUpscale() {
@@ -937,7 +944,7 @@ export class Player {
     if (changed.has('showWatermark') && !this.cfg.showWatermark) this.notices.watermark.style.display = 'none';
     if (changed.has('maxRes') && this.running) this.layoutOverlay(null);
     if (changed.has('subtitleOverlay')) this.layoutOverlay(null);
-    if (has(MODE_KEYS) || changed.has('maxRes')) this.redrawPaused();
+    if (has(MODE_KEYS) || changed.has('maxRes') || changed.has('hdrPeak')) this.redrawPaused();
   }
 
   // A paused video delivers no frames, so a new look would not show until playback resumed.
@@ -1090,7 +1097,7 @@ export class Player {
     }
     const engine = this.backend?.class || (this.blocked
       ? `unavailable (${tEnglish('blocked_wasm')})` : 'not loaded');
-    const hdr = !this.sys.hdrOk ? 'display not HDR' : c.hdr ? (this.sys.hdrOn ? 'on' : 'failed, SDR') : 'off';
+    const hdr = !this.sys.hdrOk ? 'display not HDR' : c.hdr ? (this.sys.hdrOn ? `on, peak ${c.hdrPeak}x` : 'failed, SDR') : 'off';
     const lines = [
       `GPU: ${this.sys.gpu || 'unknown GPU'}${this.sys.integrated ? ' ⚠ INTEGRATED' : ''}`,
       `engine: ${engine}`,

@@ -7,12 +7,13 @@ const SCHEMA_VERSION = 5;
 const STORE_KEY = 'fcProfileStore';
 const SETTINGS_KEYS = Object.freeze([
   'factor', 'targetFps', 'fpsLimit', 'anime', 'debug', 'res', 'maxRes', 'hoverReveal', 'compare',
-  'fg', 'autoStart', 'sr', 'hdr', 'sharpness', 'pictureMode', 'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'guard', 'fillDisplay',
+  'fg', 'autoStart', 'sr', 'hdr', 'hdrPeak', 'sharpness', 'pictureMode', 'showFps', 'showWatermark', 'showWarnings', 'subtitleOverlay', 'guard', 'fillDisplay',
   'limitToDisplay', 'motionAdaptive', 'periodicRepair', 'cadenceSmoothing', 'renderCubic',
 ]);
 const OUTPUT_RATES = Object.freeze(['auto', 'hz', 'target', 2, 3, 4, 5, 6]);
 const RESOLUTIONS = Object.freeze([288, 360, 480, 720, 1080]);
 const MAX_RESOLUTIONS = Object.freeze([1080, 1440, 2160]);
+const HDR_PEAKS = Object.freeze([1.5, 2, 3, 4]);
 const TARGET_FPS_MIN = 2;
 const TARGET_FPS_MAX = 1000;
 const FPS_LIMIT_PRESETS = Object.freeze([
@@ -34,6 +35,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   autoStart: false,
   sr: false,
   hdr: false,
+  hdrPeak: 2,
   sharpness: 0,
   pictureMode: 'original',
   showFps: true,
@@ -139,6 +141,7 @@ function sanitizeSettings(value = {}) {
     autoStart: booleanValue(source.autoStart, DEFAULT_SETTINGS.autoStart),
     sr: booleanValue(source.sr, DEFAULT_SETTINGS.sr),
     hdr: booleanValue(source.hdr, DEFAULT_SETTINGS.hdr),
+    hdrPeak: HDR_PEAKS.includes(Number(source.hdrPeak)) ? Number(source.hdrPeak) : DEFAULT_SETTINGS.hdrPeak,
     sharpness: [0, 1, 2, 3].includes(Number(source.sharpness)) ? Number(source.sharpness) : DEFAULT_SETTINGS.sharpness,
     pictureMode: Object.hasOwn(PICTURE_MODES, source.pictureMode) ? source.pictureMode : 'original',
     showFps: booleanValue(source.showFps, DEFAULT_SETTINGS.showFps),
@@ -204,6 +207,7 @@ function settingsWithCompatibilityDefaults(value, compatibilitySettings = DEFAUL
     fpsLimit: hasOwn(source, 'fpsLimit') ? source.fpsLimit : fallback.fpsLimit,
     showWarnings: hasOwn(source, 'showWarnings') ? source.showWarnings : fallback.showWarnings,
     sharpness: hasOwn(source, 'sharpness') ? source.sharpness : fallback.sharpness,
+    hdrPeak: hasOwn(source, 'hdrPeak') ? source.hdrPeak : fallback.hdrPeak,
   };
 }
 
@@ -426,6 +430,7 @@ export const Profiles = Object.freeze({
   OUTPUT_RATES,
   RESOLUTIONS,
   MAX_RESOLUTIONS,
+  HDR_PEAKS,
   TARGET_FPS_MIN,
   TARGET_FPS_MAX,
   FPS_LIMIT_PRESETS,
