@@ -751,5 +751,11 @@
   },
   "auto_start_short_hint": {
     "message": "動画の再生開始時に自動で有効化"
+  },
+  "starting": {
+    "message": "Framegen: 起動中…"
+  },
+  "starting_kernels": {
+    "message": "Framegen: シェーダーを準備中 {done}/{total}"
   }
 }
