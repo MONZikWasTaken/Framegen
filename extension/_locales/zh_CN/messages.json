@@ -751,5 +751,11 @@
   },
   "auto_start_short_hint": {
     "message": "视频开始播放时自动启用"
+  },
+  "starting": {
+    "message": "Framegen：正在启动…"
+  },
+  "starting_kernels": {
+    "message": "Framegen：正在准备着色器 {done}/{total}"
   }
 }

@@ -175,7 +175,9 @@ export class Player {
   prepareInterpolation(backend) {
     if (!this.kernelsReady) {
       this.kernelsReady = Promise.all([backend.loadModel(), tuneStore.loaded ? null : tuneStore.load()])
-        .then(() => backend.precompile().catch(e => log('precompile', e)))
+        .then(() => backend.precompile((done, total) => {
+          if (this.isPreparing) this.notices.setHud(t('starting_kernels', { done, total }), true);
+        }).catch(e => log('precompile', e)))
         .then(() => { if (this.backend === backend) this.interpolationReady = true; })
         .catch(e => {
           if (this.backend === backend) this.kernelsReady = null;
@@ -619,7 +621,7 @@ export class Player {
     // the first seconds stall while the browser prepares pipelines: not a GPU limit
     this.pacer?.modeChange(performance.now());
     if (!this.needsCanvas()) { this.overlay.passthrough(); this.preparing(false); }
-    this.notices.setHud('', this.cfg.debug || this.cfg.showFps);
+    if (!this.isPreparing) this.notices.setHud('', this.cfg.showFps);
     if (this.sys.integrated) {
       this.notices.advise(t('integrated_advice', { gpu: this.sys.gpu || t('unknown_gpu') }), 14000);
     }
@@ -643,6 +645,7 @@ export class Player {
   preparing(on) {
     if (this.isPreparing === on) return;
     this.isPreparing = on;
+    this.notices.setHud(on ? t('starting') : '', on || (this.running && this.cfg.showFps));
     this.hooks.onPreparing?.(on);
   }
 
@@ -903,7 +906,7 @@ export class Player {
     if (now - this.hudAt > HUD_INTERVAL_MS) {
       this.hudAt = now;
       // showFps is the switch for the plate itself; Debug only picks the verbose text
-      this.notices.setHud(this.hudText(), this.cfg.showFps);
+      if (!this.isPreparing) this.notices.setHud(this.hudText(), this.cfg.showFps);
       this.hooks.onStatus();
     }
   }

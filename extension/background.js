@@ -18,3 +18,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }));
   return true;
 });
+
+// The options page stores every setting, so a new default alone would not reach anyone who ever saved there.
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  if (reason === 'update' && olderThan(previousVersion, [2, 3, 2])) chrome.storage.local.set({ cadenceSmoothing: false });
+});
+
+function olderThan(version, than) {
+  const parts = String(version).split('.').map(Number);
+  for (let i = 0; i < than.length; i++) {
+    const d = (parts[i] || 0) - than[i];
+    if (d) return d < 0;
+  }
+  return false;
+}

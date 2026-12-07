@@ -751,5 +751,11 @@
   },
   "auto_start_short_hint": {
     "message": "Start automatically when a video plays"
+  },
+  "starting": {
+    "message": "Framegen: starting…"
+  },
+  "starting_kernels": {
+    "message": "Framegen: preparing shaders {done}/{total}"
   }
 }
