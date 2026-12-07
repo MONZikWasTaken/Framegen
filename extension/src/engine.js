@@ -196,10 +196,10 @@ export class EngineBackend {
   // Compiles the remembered kernels before the stream opens. The browser first compiles all of them at once with
   // createComputePipelineAsync (in parallel, off the thread that composites the page: a cold site takes about 0.5 s
   // instead of about 2 s one by one); the engine's own creation, a few per frame, then finds them in the browser's
-  // cache.
+  // cache. Firefox compiles them one by one and keeps no such cache: there they cost 2 s of a 7.5 s start.
   async precompile() {
     const names = await kernelStore.load();
-    if (this.engine.kernelSource) {
+    if (this.engine.kernelSource && !this.adapters.FIREFOX) {
       await Promise.all(names.map(name => {
         const k = this.engine.kernelSource(name);
         if (!k) return null;
