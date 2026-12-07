@@ -902,7 +902,8 @@ export class Player {
     this.generate(now, tick.generate);
     if (now - this.hudAt > HUD_INTERVAL_MS) {
       this.hudAt = now;
-      this.notices.setHud(this.hudText(), this.cfg.debug || this.cfg.showFps);
+      // showFps is the switch for the plate itself; Debug only picks the verbose text
+      this.notices.setHud(this.hudText(), this.cfg.showFps);
       this.hooks.onStatus();
     }
   }
@@ -939,7 +940,7 @@ export class Player {
     }
     if (!this.cfg.compare) this.compareRing = [];
     if (changed.has('debug')) this.syncRecording();
-    if (changed.has('showFps') || changed.has('debug')) this.notices.hudVisible(this.running && (this.cfg.debug || this.cfg.showFps));
+    if (changed.has('showFps') || changed.has('debug')) this.notices.hudVisible(this.running && this.cfg.showFps);
     if (changed.has('showWarnings') && !this.cfg.showWarnings) this.notices.hideWarnings();
     if (changed.has('showWatermark') && !this.cfg.showWatermark) this.notices.watermark.style.display = 'none';
     if (changed.has('maxRes') && this.running) this.layoutOverlay(null);

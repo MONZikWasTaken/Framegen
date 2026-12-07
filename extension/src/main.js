@@ -86,7 +86,7 @@ export async function boot() {
       bar.hide();
     }
     bar.update();
-    notices.layout(rect, { hud: cfg.debug || cfg.showFps, watermark: cfg.showWatermark });
+    notices.layout(rect, { hud: cfg.showFps, watermark: cfg.showWatermark });
     notices.warn(player.warningText(player.report()), now, rect, cfg.showWarnings);
     if (controls.isVisible()) controls.place(rect, video);
     split.layout(rect, cfg.compare);
@@ -307,6 +307,9 @@ export async function boot() {
   // ---------- settings ----------
   settings.onChange(({ changed }) => {
     controls?.syncPanel();
+    // Debug is a readout on the same plate as the FPS counter: switching it on shows the plate, so the
+    // setting can never be invisible, and switching the counter off always takes the plate away
+    if (changed.has('debug') && settings.cfg.debug && !settings.cfg.showFps) settings.set({ showFps: true });
     player.applySettings(changed);
     if (changed.has('autoStart') && settings.cfg.autoStart) {
       const v = biggestVideo();
