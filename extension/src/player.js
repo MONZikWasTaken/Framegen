@@ -232,15 +232,45 @@ export class Player {
     return spec;
   }
 
+  // A rate the display cannot hold an integer number of ticks for alternates 1- and 2-tick holds: 100 fps on a
+  // 180 Hz panel is 1.8 ticks a frame, measured 20% of frames held 5.6 ms and 79% held 11.1 ms, which reads as
+  // judder however many frames the counter says were generated. 90 fps on the same panel held 99.1% of frames for
+  // exactly 2 ticks and looked smooth. So the limit is taken down to the largest rate the display divides into
+  // whole ticks, as long as that is still above the rate the video itself delivers (below it there is nothing to
+  // generate and the source's own cadence is what the viewer would see anyway).
+  alignedLimit(requested, displayHz, sourceHz) {
+    const limit = Number(requested);
+    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(displayHz) || displayHz <= 0) return { rate: requested, snapped: false };
+    if (!this.cfg.limitToDisplay || this.cfg.factor !== 'auto') return { rate: requested, snapped: false };
+    // already on the grid (within half a percent): leave it alone
+    const perFrame = displayHz / limit;
+    if (Math.abs(perFrame - Math.round(perFrame)) / perFrame < 0.005) return { rate: requested, snapped: false };
+    const sourceRate = Math.max(1, this.sourceIntervalMs ? 1000 / this.sourceIntervalMs : 0);
+    let best = null;
+    for (let n = Math.round(displayHz / limit); n >= 1; n--) {
+      if (displayHz % n !== 0) continue;              // whole ticks between presents, not just whole frames
+      const rate = displayHz / n;
+      if (rate <= limit + 1e-9 && rate >= sourceRate - 0.5) { best = rate; break; }
+    }
+    // a snap that costs a third of the requested rate is a worse trade than the judder it removes
+    if (best === null || best < limit * 0.66) return { rate: requested, snapped: false };
+    return { rate: best, snapped: true };
+  }
+
   pacerOptions() {
     const c = this.cfg;
     const mode = c.factor === 'auto' ? 'auto' : c.factor === 'hz' ? 'display_hz'
       : c.factor === 'target' ? { target: c.targetFps } : { factor: Number(c.factor) };
     const w = this.spec?.width || 848, h = this.spec?.height || 480;
+    const display = this.pacer ? (this.report()?.display || {}) : {};
+    const aligned = c.factor === 'auto'
+      ? this.alignedLimit(c.fpsLimit, display.display_hz, this.sourceIntervalMs ? 1000 / this.sourceIntervalMs : 0)
+      : { rate: c.fpsLimit, snapped: false };
+    this.limitAligned = aligned;
     return {
       ...this.backend?.pacerDefaults(),
       mode,
-      fpsLimit: c.factor === 'auto' ? c.fpsLimit : null,
+      fpsLimit: c.factor === 'auto' ? aligned.rate : null,
       limitToDisplay: c.limitToDisplay !== false,
       fillDisplay: c.fillDisplay === true,
       motionAdaptive: c.motionAdaptive !== false,
@@ -902,6 +932,8 @@ export class Player {
     this.generate(now, tick.generate);
     if (now - this.hudAt > HUD_INTERVAL_MS) {
       this.hudAt = now;
+      // the display rate is measured by the Pacer, so the aligned limit is known only after the first report
+      this.ensurePacer(now);
       // showFps is the switch for the plate itself; Debug only picks the verbose text
       this.notices.setHud(this.hudText(), this.cfg.showFps);
       this.hooks.onStatus();
@@ -1020,7 +1052,9 @@ export class Player {
 
   rateLabel(message = t) {
     const c = this.cfg;
-    if (c.factor === 'auto') return c.fpsLimit !== null ? message('auto_limit', { rate: rateNumber(c.fpsLimit) }) : message('auto');
+    // the aligned rate is what the Pacer is actually asked for, so say that rather than the raw slider value
+    const limit = c.factor === 'auto' && this.limitAligned?.snapped ? this.limitAligned.rate : c.fpsLimit;
+    if (c.factor === 'auto') return limit !== null ? message('auto_limit', { rate: rateNumber(limit) }) : message('auto');
     if (c.factor === 'hz') return message('match_display');
     if (c.factor === 'target') return message('custom_rate', { rate: rateNumber(c.targetFps) });
     return message('factor_source', { factor: c.factor });
