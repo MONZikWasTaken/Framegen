@@ -751,5 +751,11 @@
   },
   "auto_start_short_hint": {
     "message": "Запускать автоматически при воспроизведении"
+  },
+  "starting": {
+    "message": "Framegen: запуск…"
+  },
+  "starting_kernels": {
+    "message": "Framegen: подготовка шейдеров {done}/{total}"
   }
 }

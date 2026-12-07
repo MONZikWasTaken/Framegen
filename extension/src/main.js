@@ -86,7 +86,7 @@ export async function boot() {
       bar.hide();
     }
     bar.update();
-    notices.layout(rect, { hud: cfg.showFps, watermark: cfg.showWatermark });
+    notices.layout(rect, { hud: cfg.showFps || player.isPreparing, watermark: cfg.showWatermark });
     notices.warn(player.warningText(player.report()), now, rect, cfg.showWarnings);
     if (controls.isVisible()) controls.place(rect, video);
     split.layout(rect, cfg.compare);

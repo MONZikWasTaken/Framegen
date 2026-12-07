@@ -197,7 +197,7 @@ export class EngineBackend {
   // createComputePipelineAsync (in parallel, off the thread that composites the page: a cold site takes about 0.5 s
   // instead of about 2 s one by one); the engine's own creation, a few per frame, then finds them in the browser's
   // cache. Firefox compiles them one by one and keeps no such cache: there they cost 2 s of a 7.5 s start.
-  async precompile() {
+  async precompile(onProgress = () => {}) {
     const names = await kernelStore.load();
     if (this.engine.kernelSource && !this.adapters.FIREFOX) {
       await Promise.all(names.map(name => {
@@ -210,6 +210,7 @@ export class EngineBackend {
     }
     for (let i = 0; i < names.length; i += KERNELS_PER_FRAME) {
       if (this.freed) return;
+      onProgress(i, names.length);
       if (this.engine.precompile(names.slice(i, i + KERNELS_PER_FRAME))) {
         await this.device.queue.onSubmittedWorkDone();
         await nextFrame();
