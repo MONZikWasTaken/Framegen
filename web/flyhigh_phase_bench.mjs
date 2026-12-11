@@ -8,7 +8,7 @@ const urls = Object.fromEntries([
 
 export function phaseCases(width, height) {
   const common = EngineBackend.prototype.sessionOptions({
-    width, height, res: 480, video: false, repair: 1, render: 'bicubic', guard: true,
+    width, height, res: 480, fixed: true, video: false, repair: 1, render: 'bicubic', guard: true,
   });
   if (!common.fastRender || common.internal.every((n, i) => Math.ceil(n / 32) === Math.ceil([width, height][i] / 32))) {
     throw new Error('The padded network resolution must be smaller than the frame');

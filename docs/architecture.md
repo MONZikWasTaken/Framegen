@@ -31,10 +31,11 @@ passed to `nextInput`; the ring grows up to 24 slots.
 
 | Setting | Engine |
 |---|---|
-| Quality (288 to 1080) | session `internal` = the rung, clamped to the frame |
+| Quality (288 to 1080) | session `internal` = the rung, clamped to the frame, `k` 1 |
+| Balanced on a frame of 1080 lines or more, realtime mode, Chromium, discrete GPU | session `internal: 'auto'`, `k` 0, `preciseMotion: 'auto'`: the engine times precise motion and the plain pair stage at the warm-up (`settlePrecise`) and keeps the most precise one within 4 ms. The stage kept is stored per GPU and frame size (`fcStage`) and the next stream starts there (`preciseIterations`, or the plain stage); a day later the whole ladder is timed again |
 | Anime mode | stream `heldFrames` on, `repair` 2, Pacer motion units from the classifier |
-| Anime cadence smoothing (with Anime mode and repair) | stream `mode: 'video'`, `cadence: true`, Pacer `lookahead` |
-| Repeating-pattern repair | session `repair` 1 (2 in Anime mode), 0 when off |
+| Anime cadence smoothing (with Anime mode) | stream `mode: 'video'`, `cadence: true` (the engine raises `repair` to 1 for it), Pacer `lookahead` |
+| Repeating-pattern repair (off by default) | session `repair` 1 (2 in Anime mode), 0 when off |
 | Sharper edges | session `render: 'bicubic'`, else `'bilinear'` |
 | Static protection | session `staticProtection: true` |
 | Output rate, FPS limit, Custom FPS | Pacer `mode` (`auto`, `display_hz`, `{ factor }`, `{ target }`), `fpsLimit` |

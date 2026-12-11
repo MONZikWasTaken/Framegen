@@ -38,6 +38,10 @@ export class ReadbackNudge {
 export async function warmUp(device, sessionOrStream) {
   sessionOrStream.warmUp();
   await device.queue.onSubmittedWorkDone();
+  if (typeof sessionOrStream.settlePrecise === 'function') {
+    await sessionOrStream.settlePrecise();
+    await device.queue.onSubmittedWorkDone();
+  }
 }
 
 const BLIT = `

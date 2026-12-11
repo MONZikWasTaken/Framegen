@@ -36,13 +36,38 @@ export const tuneStore = {
   },
 };
 
-// The kernels the extension's configurations compile (realtime at 720p and 1080p, the 720 rung, cadence smoothing with
-// its composite), recorded with engine 0.1.3; what a device compiles beyond them is remembered in kernelStore.
+// The pair stage the engine kept on a GPU at a frame size: `iterations` of precise motion, 0 for the plain stage. A
+// stream starts there instead of timing the stages above it; a day later it times them all again.
+const STAGE_TTL_MS = 24 * 3600 * 1000;
+export const stageStore = {
+  cache: {},
+  loaded: false,
+  async load() {
+    try {
+      const st = await chrome.storage.local.get('fcStage');
+      this.cache = st.fcStage || {};
+    } catch { this.cache = {}; }
+    this.loaded = true;
+  },
+  get(key) {
+    const s = this.cache[key];
+    return s && Date.now() - s.at < STAGE_TTL_MS ? s : null;
+  },
+  async put(key, value) {
+    if (!this.loaded) await this.load();
+    this.cache[key] = value;
+    try { await chrome.storage.local.set({ fcStage: this.cache }); } catch { /* storage unavailable */ }
+  },
+};
+
+// The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with engine
+// 0.19.0. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
+// beyond this list is remembered in kernelStore.
 const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'classify', 'classify_cells',
-  'classify_move', 'classify_sum', 'convex', 'film', 'gm_box_h', 'gm_box_v', 'gm_composite', 'gm_cost', 'gm_fit_reduce',
-  'gm_fit_solve', 'gm_mask', 'gm_select', 'gm_stats', 'gm_trust', 'grad', 'interp', 'keep_static', 'keep_static_age',
-  'keep_static_age_tex', 'luma', 'render_static', 'render_tex', 'sad', 'skreduce', 'tconv', 'tconv32', 'tex_down',
-  'tex_in', 'tex_out', 'unary', 'warp'];
+  'classify_move', 'classify_sum', 'convex', 'film', 'fine_a', 'fine_b', 'grad', 'interp', 'keep_static',
+  'keep_static_age', 'keep_static_age_tex', 'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma',
+  'render_static', 'render_tex', 'sad', 'skreduce', 'tconv', 'tconv32', 'tex_down', 'tex_in', 'tex_out', 'unary',
+  'warp'];
 // Kernels compiled per animation frame: Chrome compiles in the process that composites the page, about 20 ms a kernel
 // on a site whose shader cache is cold (the cache is per site), so a stream's worth at once froze the video for a second.
 const KERNELS_PER_FRAME = 2;
@@ -130,6 +155,24 @@ export class EngineBackend {
   }
 
   sessionOptions(spec) {
+    if (this.autoStage(spec)) {
+      const known = spec.stage?.iterations;
+      return {
+        width: spec.width,
+        height: spec.height,
+        internal: 'auto',
+        k: 0,
+        preciseMotion: known === 0 ? false : 'auto',
+        ...(known >= 2 ? { preciseIterations: known } : {}),
+        repair: spec.repair,
+        render: spec.render,
+        staticProtection: spec.guard,
+        nearestSource: true,
+        fastRender: true,
+        linearT: true,
+        tune: spec.tune || null,
+      };
+    }
     const [rw, rh] = SIZES[spec.res] || SIZES[480];
     const iw = Math.min(rw, spec.width), ih = Math.min(rh, spec.height);
     const fast = !spec.video && (iw < spec.width || ih < spec.height);
@@ -162,9 +205,24 @@ export class EngineBackend {
     };
   }
 
+  // Balanced on a frame of 1080 lines or more: the engine times its pair stages at the warm-up and keeps the most
+  // precise one the GPU has room for, precise motion on an 800-line picture down to the 480-line rung; both stay below
+  // the frame, as the fast render needs. Video mode keeps the exact render of its cadence re-timing; `fixed` keeps the
+  // rung for comparisons at matched settings. Firefox times every stage over the budget and ends on the rung after
+  // 1.8 s more of warm-up; an integrated GPU would too.
+  autoStage(spec) {
+    return !spec.fixed && !spec.integrated && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
+      && spec.width > 1280 && spec.height >= 864;
+  }
+
+  stageKey(spec) {
+    return `stage|${this.name}|${spec.width}x${spec.height}`;
+  }
+
   tuneKey(spec) {
     const s = this.sessionOptions(spec);
-    return `fh|${this.name}|${s.internal[0]}x${s.internal[1]}|${s.width}x${s.height}`;
+    const internal = Array.isArray(s.internal) ? `${s.internal[0]}x${s.internal[1]}` : s.internal;
+    return `fh|${this.name}|${internal}|${s.width}x${s.height}`;
   }
 
   openStream(spec) {
