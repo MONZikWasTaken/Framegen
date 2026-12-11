@@ -2,8 +2,8 @@
  "meta": {
   "model": "FlyHighFG",
   "format_version": 1,
-  "source_checkpoint": "step_110000.pt",
-  "train_step": 110000,
+  "source_checkpoint": "flyhighfg_v6s.pt",
+  "train_step": 130000,
   "cfg": {
    "c8": 36,
    "c16": 72,

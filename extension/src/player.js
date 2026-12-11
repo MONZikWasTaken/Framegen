@@ -3,7 +3,7 @@
 // on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything GPU-side lives on
 // the backend's device: the stream's slots, the canvas, the upscaler.
 import { log } from './log.js';
-import { loadEngine, tuneStore, SIZES } from './engine.js';
+import { loadEngine, tuneStore, stageStore, SIZES } from './engine.js';
 import { makeReadable, isCorsError } from './capture.js';
 import { Presenter } from './present.js';
 import { Profiles } from './profiles.js';
@@ -46,6 +46,16 @@ export const MODE_KEYS = ['fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'compar
 
 const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
   && !/nvidia|geforce|rtx|gtx|radeon rx|arc a|arc b/i.test(name);
+
+// The pair stage the engine kept at the warm-up (precise motion and its refinements, or the plain stage and passes).
+function stageOf(stream) {
+  try {
+    const r = stream.report();
+    const label = r.precise_motion ? `precise x${r.precise_iterations}` : `plain k${r.k}`;
+    const iterations = r.precise_motion ? r.precise_iterations : 0;
+    return { label, iterations, pairMs: r.precise_pair_ms ?? null, internal: [r.internal_width, r.internal_height] };
+  } catch { return null; }
+}
 
 export class Player {
   constructor({ settings, overlay, subtitles, notices, hooks, benchMode = false }) {
@@ -174,7 +184,8 @@ export class Player {
 
   prepareInterpolation(backend) {
     if (!this.kernelsReady) {
-      this.kernelsReady = Promise.all([backend.loadModel(), tuneStore.loaded ? null : tuneStore.load()])
+      this.kernelsReady = Promise.all([backend.loadModel(), tuneStore.loaded ? null : tuneStore.load(),
+        stageStore.loaded ? null : stageStore.load()])
         .then(() => backend.precompile((done, total) => {
           if (this.isPreparing) this.notices.setHud(t('starting_kernels', { done, total }), true);
         }).catch(e => log('precompile', e)))
@@ -205,7 +216,7 @@ export class Player {
   // lookahead only costs: a 1080p60 game clip lost 36 decoded frames in 30 s instead of 6.
   videoMode() {
     const c = this.cfg;
-    return !!(c.anime && c.cadenceSmoothing && c.periodicRepair !== false && this.slowSource);
+    return !!(c.anime && c.cadenceSmoothing && this.slowSource);
   }
 
   // Held frames are told apart only at 32 ms a frame or more, where animation is drawn on twos and a change after a held
@@ -226,11 +237,24 @@ export class Player {
     if (this.sourceRun >= 8) this.slowSource = slow;
   }
 
+  // Kept only when the stream timed the whole ladder or stepped below the remembered stage, so the day-old entry, not
+  // each start, decides when the stages above are timed again.
+  rememberStage(backend) {
+    const spec = this.spec;
+    if (!spec || !this.stage || !backend.autoStage(spec)) return;
+    const iterations = this.stage.iterations;
+    const known = spec.stage?.iterations;
+    if (known === undefined || iterations < known) {
+      stageStore.put(backend.stageKey(spec), { iterations, at: Date.now() });
+    }
+  }
+
   buildSpec(width, height) {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
-      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), tune: null };
+      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), integrated: this.sys.integrated, tune: null };
     spec.tune = tuneStore.get(this.backend.tuneKey(spec));
+    spec.stage = stageStore.get(this.backend.stageKey(spec));
     return spec;
   }
 
@@ -610,7 +634,9 @@ export class Player {
         if (epoch !== this.epoch || this.video !== video) return;
         if (stream === this.stream) {
           this.warmedUp = true;
-          log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`);
+          this.stage = stageOf(stream);
+          log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`, this.stage?.label || '');
+          this.rememberStage(backend);
           backend.rememberKernels();
         }
       }
@@ -1134,7 +1160,7 @@ export class Player {
       engine: this.backend ? this.backend.class : null, blocked: this.blocked ? t('blocked_wasm') : null,
       fps: this.stats.fpsWin.length, factor: this.stats.factor,
       midMs: r ? +r.mid_cost_ms.toFixed(1) : 0, pairMs: r ? +r.pair_cost_ms.toFixed(1) : 0,
-      drops: this.stats.drops, res: this.cfg.res,
+      drops: this.stats.drops, res: this.cfg.res, stage: this.stage || null,
       rateLabel: this.rateLabel(), rateState: this.rateState(r),
       browserCallbackHz: r?.display?.measured ? r.display.raw_hz : null,
       presentationMode: this.needsCanvas() ? 'canvas' : 'native',

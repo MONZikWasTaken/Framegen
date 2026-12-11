@@ -46,7 +46,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   fillDisplay: false,
   limitToDisplay: true,
   motionAdaptive: true,
-  periodicRepair: true,
+  periodicRepair: false,
   cadenceSmoothing: false,
   renderCubic: true,
 });

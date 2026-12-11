@@ -60,7 +60,8 @@ function fixture() {
     },
     async loadModel() { interp.models++; },
     precompile: async () => {},
-    sessionOptions: () => ({}), tuneKey: () => 'fake', pacerDefaults: () => ({}),
+    sessionOptions: () => ({}), tuneKey: () => 'fake', stageKey: () => 'fake', autoStage: () => false,
+    pacerDefaults: () => ({}),
     openStream({ width, height }) {
       interp.streams++;
       const fgTexture = { width, height };
