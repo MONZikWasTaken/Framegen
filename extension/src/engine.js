@@ -61,13 +61,13 @@ export const stageStore = {
 };
 
 // The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with engine
-// 0.19.0. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
+// 0.20.1. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
 // beyond this list is remembered in kernelStore.
 const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'classify', 'classify_cells',
   'classify_move', 'classify_sum', 'convex', 'film', 'fine_a', 'fine_b', 'grad', 'interp', 'keep_static',
   'keep_static_age', 'keep_static_age_tex', 'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma',
-  'render_static', 'render_tex', 'sad', 'skreduce', 'tconv', 'tconv32', 'tex_down', 'tex_in', 'tex_out', 'unary',
-  'warp'];
+  'pack_maps', 'render_static', 'render_tex', 'sad', 'skreduce', 'static_mask', 'tconv', 'tconv32', 'tex_down',
+  'tex_down_sep', 'tex_in', 'tex_out', 'unary', 'warp'];
 // Kernels compiled per animation frame: Chrome compiles in the process that composites the page, about 20 ms a kernel
 // on a site whose shader cache is cold (the cache is per site), so a stream's worth at once froze the video for a second.
 const KERNELS_PER_FRAME = 2;
