@@ -61,7 +61,7 @@ export const stageStore = {
 };
 
 // The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with engine
-// 0.20.1. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
+// 0.22.0. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
 // beyond this list is remembered in kernelStore.
 const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'chcopy_odd', 'classify', 'classify_cells',
   'classify_move', 'classify_sum', 'convex', 'film', 'fine_a', 'fine_b', 'grad', 'interp', 'keep_static',
