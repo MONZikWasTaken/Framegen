@@ -87,6 +87,8 @@ export class Player {
     this.stream = null;
     this.streamKey = '';
     this.spec = null;
+    // counts the resets within a stream: a frame taken before one must not reach the Pacer or the history after it
+    this.sourceGen = 0;
     this.pacer = null;
     this.pacerKey = '';
     this.recording = false;
@@ -313,7 +315,9 @@ export class Player {
   // The stream for the current pool size and settings; rebuilt when either changes (tens of milliseconds).
   ensureStream(width, height) {
     const spec = this.buildSpec(width, height);
-    const key = JSON.stringify(spec);
+    // the remembered stage and the autotune table steer the next build only: saving them after a warm-up must not
+    // rebuild the warmed-up stream, whose replacement would skip the warm-up and keep the first stage of its list
+    const key = JSON.stringify({ ...spec, stage: undefined, tune: undefined });
     if (this.stream && key === this.streamKey) return false;
     const replacing = !!this.stream;
     const now = performance.now();
@@ -376,6 +380,7 @@ export class Player {
   // A seek, a new source, a rate change: forget the pushed frames and the output grid.
   resetPipeline(reason, hideCanvas) {
     const now = performance.now();
+    this.sourceGen++;
     this.resetSlots();
     this.paintedFrames?.restart();
     this.poolDims = null;
@@ -796,9 +801,10 @@ export class Player {
       // first frame instead stepped the picture back by that delay, and a fade blended the two timelines
       if (!this.overlay.visible) this.present(stream.inputTexture(slot), now, { source: slot });
       let kind = 'motion', motion;
+      const gen = this.sourceGen;
       if (this.prev >= 0) {
         const c = await this.backend.nudge.wrap(stream.classify(this.prev, slot));
-        if (!this.running || epoch !== this.epoch || stream !== this.stream) return;
+        if (!this.running || epoch !== this.epoch || stream !== this.stream || gen !== this.sourceGen) return;
         kind = c.kind;
         motion = c.motion;
       }
@@ -809,7 +815,7 @@ export class Player {
       this.generate(t, flush);
       const p = this.costs.push(stream, slot, pts);
       if (p.statsPending) await this.backend.nudge.wrap(stream.stats());
-      if (epoch !== this.epoch || stream !== this.stream) return;
+      if (epoch !== this.epoch || stream !== this.stream || gen !== this.sourceGen) return;
       this.prev = slot;
       const history = Math.max(3, Math.ceil(this.pacer.delayMs() / Math.max(1, this.sourceIntervalMs / this.playbackRate())) + 3);
       this.recent.push(slot);
