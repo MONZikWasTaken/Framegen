@@ -205,14 +205,14 @@ export class EngineBackend {
     };
   }
 
-  // Balanced on a frame of 1080 lines or more: the engine times its pair stages at the warm-up and keeps the most
-  // precise one the GPU has room for, precise motion on an 800-line picture down to the 480-line rung; both stay below
-  // the frame, as the fast render needs. Video mode keeps the exact render of its cadence re-timing; `fixed` keeps the
-  // rung for comparisons at matched settings. Firefox times every stage over the budget and ends on the rung after
-  // 1.8 s more of warm-up; an integrated GPU would too.
+  // Balanced on a frame above 960 px on the long side: the engine times its pair stages at the warm-up and keeps the
+  // most precise one the GPU has room for, precise motion on an 800-line picture (a smaller frame's own size) down to
+  // the 480-line rung. Video mode keeps the exact render of its cadence re-timing; `fixed` keeps the rung for
+  // comparisons at matched settings. Firefox times every stage over the budget and ends on the rung after 1.8 s more
+  // of warm-up; an integrated GPU would too.
   autoStage(spec) {
     return !spec.fixed && !spec.integrated && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
-      && spec.width > 1280 && spec.height >= 864;
+      && Math.max(spec.width, spec.height) > 960;
   }
 
   stageKey(spec) {
