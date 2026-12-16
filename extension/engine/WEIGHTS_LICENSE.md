@@ -1,7 +1,9 @@
-# FlyHighFG model weights: license
+# FlyHighFG, FlyHighFG2 and FlyHighFG2s model weights: license
 
-The model weights in this directory, `flyhighfg.bin` (f16 blob) and its `flyhighfg.json` manifest (`graph.json` is
-the engine's op graph), are dual licensed.
+The FlyHighFG, FlyHighFG2 and FlyHighFG2s model weights that ship with this file are dual licensed: for each model
+the f16 blob `flyhighfg.bin` and its manifest `flyhighfg.json` (`graph.json` beside them is the engine's op graph). In
+the engine repository they are in `models/`, `models/flyhighfg2/` and `models/flyhighfg2s/`; a host that renames the
+files keeps this license beside them.
 
 ## Noncommercial use
 
@@ -19,5 +21,6 @@ or write to the maintainers through the GitHub organisation. The engine code nee
 
 ## The code
 
-The engine **code** is licensed separately under the Apache License 2.0 (see `../LICENSE`), commercially too; that
-license does not cover these weights. A model you trained or converted yourself is yours to license as you like.
+The engine **code** is licensed separately under the Apache License 2.0 (`LICENSE` in the engine repository),
+commercially too; that license does not cover these weights. A model you trained or converted yourself is yours to
+license as you like.

@@ -26,16 +26,17 @@ neural network running on your GPU. No servers, no accounts, nothing leaves your
 
 - **2x to 6x more frames** on any `<video>`: movies, series, sports, anime, screen recordings; YouTube and most video
   sites
-- **Auto mode** picks the highest factor your GPU and display sustain and backs off before you see a stutter
-- **Anime mode** detects drawings held on twos and threes and interpolates the real motion; the optional cadence
-  smoothing spreads each drawing step evenly over the frames it is held for
+- **Auto** picks the highest rate your GPU and display sustain and steps down when the GPU falls behind
+- **Animation mode** finds drawings held on twos and threes and does not blend a held frame into the next drawing; the
+  optional cadence smoothing spreads each drawing step evenly over the frames it is held for
 - **Match display and Custom FPS** place the output on an exact grid at your monitor's rate or any rate you ask for
 - **Compare slider**: original on the left, Framegen on the right
-- **Private by construction**: the whole pipeline runs on your GPU; nothing is collected
+- **Private**: the whole pipeline runs on your GPU and nothing is collected
 
-Since 2.0 the generation runs on the [FlyHigh engine](https://github.com/getflyhigh/flyhigh-engine): the FlyHighFG
-network (0.78 M parameters) and its WGSL kernels compiled to WebAssembly, with the engine's Pacer deciding what to show
-on every display tick. A generated frame costs about a millisecond on a mid-range GPU.
+Since 2.0 the generation runs on the [FlyHigh engine](https://github.com/getflyhigh/flyhigh-engine): its WGSL kernels
+compiled to WebAssembly, with the engine's Pacer deciding what to show on every display tick. The network is
+FlyHighFG2 (0.77 M parameters). Integrated GPUs run its light version, FlyHighFG2s (0.25 M), and so does a GPU that
+has no room for FlyHighFG2 at Balanced quality in Chrome or Edge.
 
 ## Install
 
@@ -51,7 +52,8 @@ To install by hand instead, download the archive for your browser from the
   `framegen-firefox.zip`.
 
 Requirements: **Chrome or Edge 121+** (Windows, macOS with Apple Silicon, Linux) or **Firefox 142+ on Windows**, and
-a GPU with WebGPU support. GPUs without `shader-f16` run the engine's f32 kernels, slower but the same picture.
+a GPU with WebGPU support. GPUs without `shader-f16` run the engine's f32 kernels, slower but the same picture; the
+upscaler needs `shader-f16`.
 
 ## How to use
 
@@ -64,12 +66,14 @@ a GPU with WebGPU support. GPUs without `shader-f16` run the engine's f32 kernel
 | Setting | What it does |
 |---|---|
 | **Output rate** | `Auto` fits your GPU and display, with an optional FPS limit. `Match display` and `Custom FPS` pace on an exact grid; fixed 2x to 6x multiply the source. **Limit to display refresh rate** (on) makes the screen a ceiling; off, the GPU generates as many frames as its budget allows. **Motion-adaptive Auto** (on) generates fewer frames on fast scenes |
-| **Quality** | The size the network runs at. `Balanced` is the model's native scale; higher costs more GPU time and rarely looks better |
-| **Anime mode** | Held-frame detection and the aggressive periodic-structure repair; keep on for anime |
-| **Anime cadence smoothing** | Experimental, off by default. Drawings on twos slide instead of stepping; every frame becomes a generated in-between, so big steps look softer; one source frame of lookahead |
+| **Quality** | The size the network runs at. `Balanced` is the model's native scale; higher costs more GPU time and rarely looks better. In Chrome and Edge, Balanced on a frame above 960 px lets the engine pick the most precise stage the GPU has time for |
+| **Animation mode** | On by default. For drawn content up to 30 fps: a frame the animation holds is not blended into the next drawing. Also makes Repeating-pattern repair stronger |
+| **Anime cadence smoothing** | Experimental, off by default, works with Animation mode. Drawings on twos slide instead of stepping; every frame becomes a generated in-between, so big steps look softer; one source frame of lookahead |
+| **Repeating-pattern repair** | Off by default. Re-checks motion on fences, railings and window grids, which can double during pans |
+| **Subtitle protection** | Pixels that did not change over the last frames (burnt-in subtitles, a logo) are taken from the source |
+| **Sharper edges** | On by default. Bicubic sampling for generated frames |
 | **[Picture mode](#picture-modes)** | A color and detail look on top of the video: Cinema, Cinema Home, Noir, Vivid, Sports, Detail Boost. `Original` changes nothing |
 | **Upscale** | 2x neural upscaling of every presented frame when the player is larger than the video |
-| **Static protection** | Pixels that did not change over the last frames (burnt-in subtitles, a logo) are taken from the source |
 | **Compare** | The split slider |
 
 Profiles on the full settings page keep any number of setups; existing settings migrate without losing values.
@@ -79,9 +83,9 @@ see 24 to 60; on a 144 to 240 Hz screen, considerably more.
 
 ## Picture modes
 
-Compare the pink petals, green background, and dark wing lines across seven modes. The sample grades and sharpening
-are intentionally stronger where needed so the differences show at thumbnail size. Framegen's in-player presets
-are unchanged. Click any tile to see it full size.
+Compare the pink petals, green background, and dark wing lines across seven modes. The grades and sharpening in these
+samples are stronger than the in-player presets so the differences show at thumbnail size. Click any tile to see it
+full size.
 
 | Original | Cinema | Cinema Home |
 | :---: | :---: | :---: |
@@ -107,8 +111,8 @@ appears only when the mouse is over the video itself.
 **Does it work on Netflix or Crunchyroll?** No: DRM-protected video is invisible to extensions by design; the browser
 hands over black frames. YouTube and most other sites work.
 
-**The fps counter shows less than the factor I chose.** Auto adapts to the GPU's real headroom and never stutters to
-hit a number; a fixed factor is capped the same way. Lower the quality or the factor if you want more.
+**The fps counter shows less than the factor I chose.** Auto and a fixed factor both stop at what the GPU sustains. A
+lower Quality leaves room for more frames.
 
 **The panel says the site forbids WebAssembly.** A few sites (reddit.com among the ones checked) send a security
 policy that Chrome also applies to extensions' WebAssembly. Framegen cannot run there; Firefox is not affected.
@@ -120,7 +124,7 @@ policy that Chrome also applies to extensions' WebAssembly. Framegen cannot run 
 ```pwsh
 node --test tools/*.test.mjs
 pwsh tools/build_extension.ps1                      # validates every payload, writes Chrome and Firefox ZIPs
-pwsh tools/build_extension.ps1 -EngineRepo <path>   # also refreshes FlyHigh's browser module and model
+pwsh tools/build_extension.ps1 -EngineRepo <path>   # also refreshes FlyHigh's browser module and models
 ```
 
 `extension/` is directly loadable (Load unpacked). [docs/architecture.md](docs/architecture.md) explains how the host
@@ -148,6 +152,6 @@ are trained on rented cloud GPUs paid out of pocket. If Framegen made your video
 
 ## License
 
-Code: **MIT** ([LICENSE](LICENSE)). Model weights: the FlyHighFG weights under
+Code: **MIT** ([LICENSE](LICENSE)). Model weights: the FlyHighFG2 and FlyHighFG2s weights under
 [CC BY-NC 4.0](extension/engine/WEIGHTS_LICENSE.md); the previous engine's weights for personal and research use
 ([WEIGHTS_LICENSE.md](WEIGHTS_LICENSE.md)).

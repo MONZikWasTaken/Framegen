@@ -1,13 +1,20 @@
-// The FlyHigh engine as Framegen's backend: the wasm module and its browser adapters, one device and one model per
-// page, streams and pacers built from a host-neutral stream spec. The autotune tables live in chrome.storage.local
-// beside the previous engine's conv tunes (key fcTune).
+// The FlyHigh engine as Framegen's backend: the wasm module and its browser adapters, one device per page and the
+// models it needs, streams and pacers built from a host-neutral stream spec. The autotune tables live in
+// chrome.storage.local (key fcTune).
 
 // Internal network sizes per Quality setting (the model's rungs). The engine clamps them to the frame.
 export const SIZES = { 288: [512, 288], 360: [640, 352], 480: [848, 480], 720: [1280, 720], 1080: [1920, 1088] };
 export const INPUT_SLOTS = 12;
+// FlyHighFG2 is the model; FlyHighFG2s, whose pair stage costs less, runs where FlyHighFG2 does not fit: an
+// integrated GPU, or a GPU where FlyHighFG2's stream settled below the 480-line stage (the engine's models/README.md).
+export const MODEL = 'fg2', LIGHT_MODEL = 'fg2s';
+const FIT_LINES = 480;
+// the engine's precise-motion picture; a stage above it ran on the frame's own size
+const PRECISE_LINES = 800;
+// A plain stage below the 480-line rung, or below the frame where the frame is smaller; precise motion is above both.
+const belowFit = (stage, height) => stage.iterations === 0 && stage.lines < Math.min(FIT_LINES, height);
 export const OUTPUT_SLOTS = 8;
-// Scene cuts at a mean cell difference above 90 / 765: the threshold the extension has used since 1.0 (the engine's
-// default 0.08 flags fast anime action as cuts).
+// Scene cuts at a mean cell difference above 90 / 765: the engine's default 0.06 flags fast anime action as cuts.
 const SCENE_CUT = 90 / 765;
 const HELD_FRAMES = { mean: 2.5 / 765, max: 45 / 765 };
 
@@ -36,8 +43,9 @@ export const tuneStore = {
   },
 };
 
-// The pair stage the engine kept on a GPU at a frame size: `iterations` of precise motion, 0 for the plain stage. A
-// stream starts there instead of timing the stages above it; a day later it times them all again.
+// The pair stage the engine kept on a GPU at a frame size: `iterations` of precise motion, 0 for the plain stage, and
+// the `lines` of its network. A stream starts there instead of timing the stages above it; a day later it times them
+// all again.
 const STAGE_TTL_MS = 24 * 3600 * 1000;
 export const stageStore = {
   cache: {},
@@ -60,16 +68,18 @@ export const stageStore = {
   },
 };
 
-// The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with engine
-// 0.22.0. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device compiles
-// beyond this list is remembered in kernelStore.
-const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'chcopy_odd', 'classify', 'classify_cells',
-  'classify_move', 'classify_sum', 'convex', 'film', 'fine_a', 'fine_b', 'grad', 'interp', 'keep_static',
-  'keep_static_age', 'keep_static_age_tex', 'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma',
-  'pack_maps', 'render_static', 'render_tex', 'sad', 'skreduce', 'static_mask_bits', 'tconv', 'tconv32', 'tex_down',
-  'tex_down_h', 'tex_down_sep', 'tex_down_v', 'tex_in', 'tex_out', 'unary', 'warp'];
-// Kernels compiled per animation frame: Chrome compiles in the process that composites the page, about 20 ms a kernel
-// on a site whose shader cache is cold (the cache is per site), so a stream's worth at once froze the video for a second.
+// The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with FlyHighFG2
+// and FlyHighFG2s. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device
+// compiles beyond this list is remembered in kernelStore.
+const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'chcopy_odd', 'classify',
+  'classify_cells', 'classify_move', 'classify_sum', 'contrail_feats', 'contrail_gate', 'contrail_k', 'contrail_save',
+  'contrail_tau', 'convex', 'film', 'fine_a', 'fine_b', 'gmatch', 'grad', 'interp', 'keep_static', 'keep_static_age',
+  'keep_static_age_tex', 'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma', 'pack_maps',
+  'pack_maps_pick', 'photo_stats', 'pick_cols', 'pick_rows', 'pin_stats', 'render_static', 'render_tex',
+  'sad', 'skreduce', 'static_mask_bits', 'tconv', 'tconv32', 'tex_down', 'tex_down_h', 'tex_down_sep', 'tex_down_v',
+  'tex_in', 'tex_out', 'unary', 'warp'];
+// Kernels compiled per animation frame: Chrome compiles in the process that composites the page, and on a cold shader
+// cache (one per site) a stream's worth at once freezes the video.
 const KERNELS_PER_FRAME = 2;
 
 export const kernelStore = {
@@ -120,6 +130,24 @@ async function adapterName() {
   } catch { return ''; }
 }
 
+// Discrete Intel Arc: Chrome names the architecture (gen-12hp, xe-2hpg), WebGL the card ("Arc(TM) A770"); the Arc
+// graphics inside a CPU carry no A or B model number.
+export const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
+  && !/nvidia|geforce|rtx|gtx|radeon rx|gen-12hp|xe-?2?-?hpg|arc(\(tm\))? [ab]\d/i.test(name);
+
+// Firefox leaves the WebGPU adapter info empty; its WebGL renderer string names the vendor and a rounded model
+// ("..., or similar"), enough to tell an Intel GPU. With two GPUs WebGL may name the other one.
+export function webglRenderer() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' });
+    if (!gl) return '';
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch { return ''; }
+}
+
 export class EngineBackend {
   constructor(mod, adapters, engine, urls, gpuName) {
     this.kind = 'engine';
@@ -128,42 +156,73 @@ export class EngineBackend {
     this.adapters = adapters;
     this.engine = engine;
     this.urls = urls;
-    this.model = null;
-    this.modelLoading = null;
+    this.models = {};
+    this.modelLoading = {};
     this.device = engine.device();
     this.info = engine.info();
     this.name = gpuName || this.info.name || 'unknown GPU';
+    this.hidden = !gpuName;
     this.class = this.info.class;
     this.f16 = this.info.class !== 'portable-f32';
     this.timestamps = !!this.info.timestamps;
     this.nudge = new adapters.ReadbackNudge(this.device);
   }
 
-  loadModel() {
-    if (this.model) return Promise.resolve(this.model);
-    if (!this.modelLoading) {
-      const urls = this.urls;
-      this.modelLoading = Promise.all([
+  get model() {
+    return this.models[MODEL] || this.models[LIGHT_MODEL] || null;
+  }
+
+  loadModel(id = MODEL) {
+    if (this.models[id]) return Promise.resolve(this.models[id]);
+    if (!this.modelLoading[id]) {
+      const urls = this.urls[id];
+      this.modelLoading[id] = Promise.all([
         fetchOk(urls.weights, 'arrayBuffer'), fetchOk(urls.manifest, 'text'), fetchOk(urls.graph, 'text'),
       ]).then(([weights, manifest, graph]) => {
         if (this.freed) throw new Error('Framegen GPU backend was replaced');
-        this.model = this.engine.loadModel(graph, manifest, new Uint8Array(weights));
-        return this.model;
-      }).finally(() => { this.modelLoading = null; });
+        this.models[id] = this.engine.loadModel(graph, manifest, new Uint8Array(weights));
+        return this.models[id];
+      }).finally(() => { delete this.modelLoading[id]; });
     }
-    return this.modelLoading;
+    return this.modelLoading[id];
+  }
+
+  // FlyHighFG2s on an integrated GPU or where FlyHighFG2's remembered stage at this frame size is below 480 lines.
+  modelFor(spec, stages) {
+    if (spec.integrated) return LIGHT_MODEL;
+    const kept = stages.get(this.stageKey({ ...spec, model: MODEL }));
+    return kept && belowFit(kept, spec.height) ? LIGHT_MODEL : MODEL;
+  }
+
+  // FlyHighFG2 settled below 480 lines on this GPU at any frame size, so FlyHighFG2s loads up front.
+  needsLight(stages) {
+    const prefix = `stage2|${this.name}|`;
+    return Object.keys(stages.cache).some(key => {
+      const kept = key.startsWith(prefix) && stages.get(key);
+      return !!kept && belowFit(kept, Number(key.slice(key.lastIndexOf('x') + 1)));
+    });
+  }
+
+  // After a warm-up: FlyHighFG2's auto stages stepped below 480 lines, where the cheaper FlyHighFG2s keeps a larger
+  // picture.
+  outgrown(spec, stage) {
+    return spec.model === MODEL && this.autoStage(spec) && !!stage
+      && belowFit({ iterations: stage.iterations, lines: stage.internal[1] }, spec.height);
   }
 
   sessionOptions(spec) {
     if (this.autoStage(spec)) {
       const known = spec.stage?.iterations;
+      // precise motion on the frame's own size leads the stage list only when no refinements are given
+      const full = spec.stage?.lines > PRECISE_LINES;
       return {
         width: spec.width,
         height: spec.height,
         internal: 'auto',
         k: 0,
-        preciseMotion: known === 0 ? false : 'auto',
-        ...(known >= 2 ? { preciseIterations: known } : {}),
+        // FlyHighFG2s has no lifted level: the auto stages step down from the 480-line rung
+        preciseMotion: known === 0 || spec.model === LIGHT_MODEL ? false : 'auto',
+        ...(known >= 2 && !full ? { preciseIterations: known } : {}),
         repair: spec.repair,
         render: spec.render,
         staticProtection: spec.guard,
@@ -185,9 +244,8 @@ export class EngineBackend {
       render: spec.render,
       staticProtection: spec.guard,
       nearestSource: true,
-      // mids rendered straight from the source textures with the t-dependent network once per pair: the same picture
-      // at a fraction of the GPU time; needs an internal size below the frame, and cadence re-timing (video mode)
-      // renders the exact path
+      // mids straight from the source textures, the t-dependent network once per pair; needs an internal size below
+      // the frame, and cadence re-timing (video mode) needs the exact render
       fastRender: fast,
       linearT: fast,
       tune: spec.tune || null,
@@ -205,28 +263,31 @@ export class EngineBackend {
     };
   }
 
-  // Balanced on a frame above 960 px on the long side: the engine times its pair stages at the warm-up and keeps the
-  // most precise one the GPU has room for, precise motion on an 800-line picture (a smaller frame's own size) down to
-  // the 480-line rung. Video mode keeps the exact render of its cadence re-timing; `fixed` keeps the rung for
-  // comparisons at matched settings. Firefox times every stage over the budget and ends on the rung after 1.8 s more
-  // of warm-up; an integrated GPU would too.
+  // The auto stages (docs/architecture.md). Video mode keeps the exact render its cadence re-timing needs, `fixed`
+  // the rung for matched comparisons; Firefox and integrated GPUs would find every stage over the budget.
   autoStage(spec) {
     return !spec.fixed && !spec.integrated && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
       && Math.max(spec.width, spec.height) > 960;
   }
 
   stageKey(spec) {
-    return `stage|${this.name}|${spec.width}x${spec.height}`;
+    return `${spec.model === LIGHT_MODEL ? 'stage2s' : 'stage2'}|${this.name}|${spec.width}x${spec.height}`;
   }
 
   tuneKey(spec) {
     const s = this.sessionOptions(spec);
     const internal = Array.isArray(s.internal) ? `${s.internal[0]}x${s.internal[1]}` : s.internal;
-    return `fh|${this.name}|${internal}|${s.width}x${s.height}`;
+    return `${spec.model === LIGHT_MODEL ? 'fh2s' : 'fh2'}|${this.name}|${internal}|${s.width}x${s.height}`;
+  }
+
+  modelOf(spec) {
+    const model = this.models[spec.model || MODEL];
+    if (!model) throw new Error(`model ${spec.model || MODEL} is not loaded`);
+    return model;
   }
 
   openStream(spec) {
-    return this.engine.stream(this.model, this.sessionOptions(spec), this.streamOptions(spec));
+    return this.engine.stream(this.modelOf(spec), this.sessionOptions(spec), this.streamOptions(spec));
   }
 
   // setOptions replaces all options, so every update must carry these too
@@ -239,7 +300,7 @@ export class EngineBackend {
   }
 
   async autotune(spec) {
-    const table = await this.engine.autotune(this.model, { ...this.sessionOptions(spec), tune: null });
+    const table = await this.engine.autotune(this.modelOf(spec), { ...this.sessionOptions(spec), tune: null });
     return table || null;
   }
 
@@ -251,10 +312,9 @@ export class EngineBackend {
     return this.engine.report();
   }
 
-  // Compiles the remembered kernels before the stream opens. The browser first compiles all of them at once with
-  // createComputePipelineAsync (in parallel, off the thread that composites the page: a cold site takes about 0.5 s
-  // instead of about 2 s one by one); the engine's own creation, a few per frame, then finds them in the browser's
-  // cache. Firefox compiles them one by one and keeps no such cache: there they cost 2 s of a 7.5 s start.
+  // Compiles the remembered kernels before the stream opens. Chromium first compiles them all with
+  // createComputePipelineAsync, in parallel and off the thread that composites the page; the engine's own creation, a
+  // few per frame, then finds them in the browser's cache. Firefox compiles one by one and keeps no such cache.
   async precompile(onProgress = () => {}) {
     const names = await kernelStore.load();
     if (this.engine.kernelSource && !this.adapters.FIREFOX) {
@@ -282,8 +342,10 @@ export class EngineBackend {
 
   free() {
     this.freed = true;
-    try { this.model?.free(); } catch { /* already freed */ }
-    this.model = null;
+    for (const model of Object.values(this.models)) {
+      try { model.free(); } catch { /* already freed */ }
+    }
+    this.models = {};
     try { this.engine.free(); } catch { /* already freed */ }
   }
 }

@@ -1,29 +1,21 @@
 {
  "meta": {
-  "model": "FlyHighFG",
-  "format_version": 1,
+  "model": "FlyHighFG2s",
+  "format_version": 2,
   "weights": "flyhighfg.bin/.json",
   "inputs": {
    "A": "[B,3,H,W] in [0,1], H,W % 32 == 0",
    "B": "same",
    "t": "[B] in (0,1)",
-   "K": "int in [1,3]"
+   "K": "int"
   },
-  "params": [
-   "use_film (default true)",
-   "use_refine (default true)"
-  ],
   "outputs": [
    "render",
    "flow_tq",
-   "vis_tq",
-   "R_t",
-   "conf",
-   "gate",
-   "sal",
-   "state_out"
+   "vis_tq"
   ],
-  "ops_note": "ops with 'cond' run only when that param is true; 'else_alias' names the pass-through binding when skipped. 'repeat' runs 'body' K times carrying the named tensors."
+  "vis_classes": 4,
+  "ops_note": "'repeat' runs 'body' K times carrying the named tensors; fill_t writes t (or a constant) into one channel of the size of its input"
  },
  "ops": [
   {
@@ -265,49 +257,7 @@
   },
   {
    "in": [
-    "f16a"
-   ],
-   "out": [
-    "side"
-   ],
-   "ch": 4,
-   "op": "zeros"
-  },
-  {
-   "in": [
-    "f16a"
-   ],
-   "out": [
-    "state"
-   ],
-   "ch": 76,
-   "op": "zeros"
-  },
-  {
-   "in": [
-    "img16"
-   ],
-   "out": [
-    "img16a"
-   ],
-   "a": 0,
-   "b": 3,
-   "op": "slice"
-  },
-  {
-   "in": [
-    "img16"
-   ],
-   "out": [
-    "img16b"
-   ],
-   "a": 3,
-   "b": 6,
-   "op": "slice"
-  },
-  {
-   "in": [
-    "img16a"
+    "i16a"
    ],
    "out": [
     "la"
@@ -316,7 +266,7 @@
   },
   {
    "in": [
-    "img16b"
+    "i16b"
    ],
    "out": [
     "lb"
@@ -339,8 +289,6 @@
     "f16a",
     "f16b",
     "img16",
-    "side",
-    "state",
     "cv"
    ],
    "out": [
@@ -466,42 +414,6 @@
   },
   {
    "in": [
-    "o"
-   ],
-   "out": [
-    "conf"
-   ],
-   "a": 7,
-   "b": 8,
-   "output": true,
-   "op": "slice"
-  },
-  {
-   "in": [
-    "o"
-   ],
-   "out": [
-    "gate"
-   ],
-   "a": 8,
-   "b": 9,
-   "output": true,
-   "op": "slice"
-  },
-  {
-   "in": [
-    "o"
-   ],
-   "out": [
-    "sal"
-   ],
-   "a": 9,
-   "b": 10,
-   "output": true,
-   "op": "slice"
-  },
-  {
-   "in": [
     "flow16"
    ],
    "out": [
@@ -531,7 +443,7 @@
    "out": [
     "h"
    ],
-   "ch": 48,
+   "ch": 32,
    "op": "zeros"
   },
   {
@@ -773,18 +685,6 @@
   },
   {
    "in": [
-    "f16b",
-    "flow16"
-   ],
-   "out": [
-    "state_out"
-   ],
-   "axis": 1,
-   "output": true,
-   "op": "concat"
-  },
-  {
-   "in": [
     "flow"
    ],
    "out": [
@@ -838,100 +738,89 @@
   },
   {
    "in": [
-    "t"
+    "flow"
    ],
    "out": [
-    "g"
+    "flow8m"
    ],
-   "w": [
-    "film.film.0.weight",
-    "film.film.0.bias",
-    "film.film.2.weight",
-    "film.film.2.bias"
+   "factor": 0.125,
+   "op": "scale"
+  },
+  {
+   "in": [
+    "vis"
    ],
-   "cond": "use_film",
-   "op": "film_mlp"
+   "out": [
+    "tau"
+   ],
+   "value": "t",
+   "op": "fill_t"
   },
   {
    "in": [
     "h",
-    "g"
+    "flow8m",
+    "vis",
+    "tau"
    ],
    "out": [
-    "hm"
+    "tx"
    ],
-   "cr": 48,
-   "cond": "use_film",
-   "op": "film_modulate"
+   "axis": 1,
+   "op": "concat"
   },
   {
    "in": [
-    "hm"
+    "tx"
    ],
    "out": [
-    "fh1"
+    "th1"
    ],
    "w": [
-    "film.h1.0.weight",
-    "film.h1.0.bias",
-    "film.h1.1.weight"
+    "thead.h1.0.weight",
+    "thead.h1.0.bias",
+    "thead.h1.1.weight"
    ],
    "stride": 1,
-   "cond": "use_film",
    "op": "conv"
   },
   {
    "in": [
-    "fh1"
+    "th1"
    ],
    "out": [
-    "fh2"
+    "th2"
    ],
    "w": [
-    "film.h2.0.weight",
-    "film.h2.0.bias",
-    "film.h2.1.weight"
+    "thead.h2.0.weight",
+    "thead.h2.0.bias",
+    "thead.h2.1.weight"
    ],
    "stride": 1,
-   "cond": "use_film",
    "op": "conv"
   },
   {
    "in": [
-    "fh2"
+    "th2"
    ],
    "out": [
-    "dfilm"
+    "dt"
    ],
    "w": [
-    "film.out.weight",
-    "film.out.bias"
+    "thead.out.weight",
+    "thead.out.bias"
    ],
-   "cond": "use_film",
    "op": "conv2d"
   },
   {
    "in": [
-    "dfilm"
+    "dt"
    ],
    "out": [
     "d_flow"
    ],
    "a": 0,
    "b": 4,
-   "cond": "use_film",
-   "op": "slice"
-  },
-  {
-   "in": [
-    "dfilm"
-   ],
-   "out": [
-    "d_mask"
-   ],
-   "a": 4,
-   "b": 5,
-   "cond": "use_film",
    "op": "slice"
   },
   {
@@ -942,57 +831,48 @@
    "out": [
     "flow_t"
    ],
-   "cond": "use_film",
-   "else_alias": {
-    "flow_t": "lin"
-   },
    "op": "add"
   },
   {
    "in": [
-    "d_mask"
+    "vis"
    ],
    "out": [
-    "nd"
+    "inplace0"
    ],
-   "cond": "use_film",
-   "op": "neg"
-  },
-  {
-   "in": [
-    "d_mask"
-   ],
-   "out": [
-    "zd"
-   ],
-   "cond": "use_film",
-   "op": "zeros_like"
-  },
-  {
-   "in": [
-    "d_mask",
-    "nd",
-    "zd"
-   ],
-   "out": [
-    "dvis"
-   ],
-   "axis": 1,
-   "cond": "use_film",
-   "op": "concat"
+   "value": -4.0,
+   "op": "fill_t"
   },
   {
    "in": [
     "vis",
-    "dvis"
+    "inplace0"
+   ],
+   "out": [
+    "vis4"
+   ],
+   "axis": 1,
+   "op": "concat"
+  },
+  {
+   "in": [
+    "dt"
+   ],
+   "out": [
+    "d_vis"
+   ],
+   "a": 4,
+   "b": 8,
+   "op": "slice"
+  },
+  {
+   "in": [
+    "vis4",
+    "d_vis"
    ],
    "out": [
     "vis_t"
    ],
-   "cond": "use_film",
-   "else_alias": {
-    "vis_t": "vis"
-   },
    "op": "add"
   },
   {
@@ -1008,21 +888,21 @@
   },
   {
    "in": [
-    "h",
+    "th2",
     "ft_vt"
    ],
    "out": [
-    "up7"
+    "up8"
    ],
    "w": [
-    "up.w.weight",
-    "up.w.bias"
+    "thead.w.weight",
+    "thead.w.bias"
    ],
    "op": "convex_upsample"
   },
   {
    "in": [
-    "up7"
+    "up8"
    ],
    "out": [
     "flow_tq"
@@ -1034,238 +914,28 @@
   },
   {
    "in": [
-    "up7"
+    "up8"
    ],
    "out": [
     "vis_tq"
    ],
    "a": 4,
-   "b": 7,
+   "b": 8,
    "output": true,
    "op": "slice"
-  },
-  {
-   "in": [
-    "flow_tq"
-   ],
-   "out": [
-    "flow_tq4"
-   ],
-   "factor": 0.25,
-   "cond": "use_refine",
-   "op": "scale"
-  },
-  {
-   "in": [
-    "flow_tq4"
-   ],
-   "out": [
-    "ftq4f"
-   ],
-   "a": 0,
-   "b": 2,
-   "cond": "use_refine",
-   "op": "slice"
-  },
-  {
-   "in": [
-    "flow_tq4"
-   ],
-   "out": [
-    "ftq4b"
-   ],
-   "a": 2,
-   "b": 4,
-   "cond": "use_refine",
-   "op": "slice"
-  },
-  {
-   "in": [
-    "aq",
-    "ftq4f"
-   ],
-   "out": [
-    "rwa"
-   ],
-   "cond": "use_refine",
-   "op": "warp"
-  },
-  {
-   "in": [
-    "bq",
-    "ftq4b"
-   ],
-   "out": [
-    "rwb"
-   ],
-   "cond": "use_refine",
-   "op": "warp"
-  },
-  {
-   "in": [
-    "vis_tq"
-   ],
-   "out": [
-    "bwA",
-    "bwB"
-   ],
-   "cond": "use_refine",
-   "op": "blend_weights"
-  },
-  {
-   "in": [
-    "rwa",
-    "bwA"
-   ],
-   "out": [
-    "bt1"
-   ],
-   "cond": "use_refine",
-   "op": "mul"
-  },
-  {
-   "in": [
-    "rwb",
-    "bwB"
-   ],
-   "out": [
-    "bt2"
-   ],
-   "cond": "use_refine",
-   "op": "mul"
-  },
-  {
-   "in": [
-    "bt1",
-    "bt2"
-   ],
-   "out": [
-    "blend"
-   ],
-   "cond": "use_refine",
-   "op": "add"
-  },
-  {
-   "in": [
-    "flow_tq"
-   ],
-   "out": [
-    "flow_tq20"
-   ],
-   "factor": 0.05,
-   "cond": "use_refine",
-   "op": "scale"
-  },
-  {
-   "in": [
-    "blend"
-   ],
-   "out": [
-    "lg"
-   ],
-   "cond": "use_refine",
-   "op": "luma_grad"
-  },
-  {
-   "in": [
-    "rwa",
-    "rwb",
-    "vis_tq",
-    "flow_tq20",
-    "lg"
-   ],
-   "out": [
-    "rx"
-   ],
-   "axis": 1,
-   "cond": "use_refine",
-   "op": "concat"
-  },
-  {
-   "in": [
-    "rx"
-   ],
-   "out": [
-    "rq1"
-   ],
-   "w": [
-    "refine.q1.0.weight",
-    "refine.q1.0.bias",
-    "refine.q1.1.weight"
-   ],
-   "stride": 1,
-   "cond": "use_refine",
-   "op": "conv"
-  },
-  {
-   "in": [
-    "rq1"
-   ],
-   "out": [
-    "rq2"
-   ],
-   "w": [
-    "refine.q2.0.weight",
-    "refine.q2.0.bias",
-    "refine.q2.1.weight"
-   ],
-   "stride": 1,
-   "cond": "use_refine",
-   "op": "conv"
-  },
-  {
-   "in": [
-    "rq2"
-   ],
-   "out": [
-    "rq3"
-   ],
-   "w": [
-    "refine.q3.0.weight",
-    "refine.q3.0.bias",
-    "refine.q3.1.weight"
-   ],
-   "stride": 1,
-   "cond": "use_refine",
-   "op": "conv"
-  },
-  {
-   "in": [
-    "rq3"
-   ],
-   "out": [
-    "rr"
-   ],
-   "w": [
-    "refine.q4.weight",
-    "refine.q4.bias"
-   ],
-   "cond": "use_refine",
-   "op": "conv2d"
-  },
-  {
-   "in": [
-    "rr"
-   ],
-   "out": [
-    "R_t"
-   ],
-   "output": true,
-   "cond": "use_refine",
-   "op": "affine_out"
   },
   {
    "in": [
     "A",
     "B",
     "flow_tq",
-    "vis_tq",
-    "R_t"
+    "vis_tq"
    ],
    "out": [
     "render"
    ],
    "output": true,
+   "classes": 4,
    "op": "render_pix"
   }
  ]

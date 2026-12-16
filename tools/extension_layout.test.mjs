@@ -36,15 +36,20 @@ test('the content script loads the modules from web-accessible paths', () => {
   }
 });
 
-test('the engine payload is the module, its adapters and one model', () => {
+test('the engine payload is the module, its adapters and two models', () => {
   const names = readdirSync(join(extension, 'engine')).sort();
-  assert.deepEqual(names, ['WEIGHTS_LICENSE.md', 'adapters.js', 'flyhigh_web.js', 'flyhigh_web_bg.wasm', 'flyhighfg.bin', 'flyhighfg.json', 'graph.json']);
+  assert.deepEqual(names, ['WEIGHTS_LICENSE.md', 'adapters.js', 'flyhigh_web.js', 'flyhigh_web_bg.wasm', 'flyhighfg2.bin',
+    'flyhighfg2.json', 'flyhighfg2s.bin', 'flyhighfg2s.json', 'graph2.json', 'graph2s.json']);
   const wasm = readFileSync(join(extension, 'engine/flyhigh_web_bg.wasm'));
   assert.deepEqual([...wasm.subarray(0, 4)], [0, 0x61, 0x73, 0x6d]);
-  const manifestJson = JSON.parse(readFileSync(join(extension, 'engine/flyhighfg.json'), 'utf8'));
-  let end = 0;
-  for (const t of Object.values(manifestJson.tensors)) end = Math.max(end, t.offset + t.shape.reduce((a, b) => a * b, 1));
-  assert.equal(statSync(join(extension, 'engine/flyhighfg.bin')).size, end * 2);
+  for (const [stem, model, format] of [['flyhighfg2', 'FlyHighFG2', 2], ['flyhighfg2s', 'FlyHighFG2s', 2]]) {
+    const manifestJson = JSON.parse(readFileSync(join(extension, `engine/${stem}.json`), 'utf8'));
+    assert.equal(manifestJson.meta.model, model);
+    assert.equal(manifestJson.meta.format_version ?? 1, format);
+    let end = 0;
+    for (const t of Object.values(manifestJson.tensors)) end = Math.max(end, t.offset + t.shape.reduce((a, b) => a * b, 1));
+    assert.equal(statSync(join(extension, `engine/${stem}.bin`)).size, end * 2);
+  }
   assert.match(readFileSync(join(extension, 'engine/flyhigh_web.js'), 'utf8'), /class FhPacer|FhPacer/);
 });
 
