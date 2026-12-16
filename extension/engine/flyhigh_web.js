@@ -919,8 +919,9 @@ export class FhStream {
         wasm.fhstream_setMouseCaptured(this.__wbg_ptr, captured);
     }
     /**
-     * The camera warp's options (`{ hfovDeg, lockMargin, lockRel, lockStill, lockStillRel, lockConfirm }`, camelCase or
-     * snake_case; the ones not given are the defaults), at any time: before the first `mouse` they wait for it.
+     * The camera warp's options (`{ hfovDeg, lockMargin, lockRel, lockStill, lockStillRel, lockConfirm, middles }`,
+     * camelCase or snake_case; the ones not given are the defaults), at any time: before the first `mouse` they wait
+     * for it.
      * @param {any} options
      */
     setWarpOptions(options) {

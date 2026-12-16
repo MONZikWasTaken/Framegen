@@ -1,9 +1,9 @@
-// The pipeline of one page: a <video> into the engine's stream, the Pacer's ticks onto the overlay canvas. Source frames
-// arrive through requestVideoFrameCallback, display ticks through requestAnimationFrame; the Pacer says what to present
-// on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything GPU-side lives on
-// the backend's device: the stream's slots, the canvas, the upscaler.
+// The pipeline of one page: a <video> into the engine's stream, the Pacer's ticks onto the overlay canvas. Source
+// frames arrive through requestVideoFrameCallback, display ticks through requestAnimationFrame; the Pacer says what to
+// present on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything
+// GPU-side lives on the backend's device: the stream's slots, the canvas, the upscaler.
 import { log } from './log.js';
-import { loadEngine, tuneStore, stageStore, SIZES } from './engine.js';
+import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, isIntegrated, webglRenderer } from './engine.js';
 import { makeReadable, isCorsError } from './capture.js';
 import { Presenter } from './present.js';
 import { Profiles } from './profiles.js';
@@ -13,7 +13,8 @@ import { t, tEnglish } from './i18n.js';
 
 const url = p => chrome.runtime.getURL(p);
 const ENGINE_URLS = {
-  graph: url('engine/graph.json'), manifest: url('engine/flyhighfg.json'), weights: url('engine/flyhighfg.bin'),
+  [MODEL]: { graph: url('engine/graph2.json'), manifest: url('engine/flyhighfg2.json'), weights: url('engine/flyhighfg2.bin') },
+  [LIGHT_MODEL]: { graph: url('engine/graph2s.json'), manifest: url('engine/flyhighfg2s.json'), weights: url('engine/flyhighfg2s.bin') },
 };
 const SR_URLS = { weights: url('assets/rt_sr.bin'), manifest: url('assets/rt_sr.json') };
 const MAX_INPUTS = 24, MAX_OUTPUTS = 20;
@@ -44,8 +45,6 @@ export const PACER_KEYS = ['factor', 'targetFps', 'fpsLimit', 'limitToDisplay', 
 export const PRESENT_KEYS = ['hdr', 'hdrPeak', 'sharpness', 'pictureMode'];
 export const MODE_KEYS = ['fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'compare'];
 
-const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
-  && !/nvidia|geforce|rtx|gtx|radeon rx|arc a|arc b/i.test(name);
 
 // The pair stage the engine kept at the warm-up (precise motion and its refinements, or the plain stage and passes).
 function stageOf(stream) {
@@ -156,7 +155,7 @@ export class Player {
         }
         this.sys.gpu = backend.name;
         this.sys.f16 = backend.f16;
-        this.sys.integrated = isIntegrated(backend.name);
+        this.sys.integrated = isIntegrated(backend.hidden ? webglRenderer() : backend.name);
         backend.device.lost
           .then(info => this.onDeviceLost(backend, info))
           .catch(e => log('device loss handler', e));
@@ -179,15 +178,18 @@ export class Player {
       const info = adapter.info || {};
       this.sys.gpu = info.description || [info.vendor, info.architecture].filter(Boolean).join(' ');
       this.sys.f16 = adapter.features.has('shader-f16');
-      this.sys.integrated = isIntegrated(this.sys.gpu);
+      this.sys.integrated = isIntegrated(this.sys.gpu || webglRenderer());
       return true;
     } catch { return !!this.backend; }
   }
 
+  // An integrated GPU loads FlyHighFG2s only; elsewhere FlyHighFG2s loads up front where FlyHighFG2 already settled
+  // below 480 lines on this GPU.
   prepareInterpolation(backend) {
     if (!this.kernelsReady) {
-      this.kernelsReady = Promise.all([backend.loadModel(), tuneStore.loaded ? null : tuneStore.load(),
-        stageStore.loaded ? null : stageStore.load()])
+      this.kernelsReady = Promise.all([tuneStore.loaded ? null : tuneStore.load(), stageStore.loaded ? null : stageStore.load()])
+        .then(() => Promise.all([this.sys.integrated ? null : backend.loadModel(MODEL),
+          this.sys.integrated || backend.needsLight(stageStore) ? backend.loadModel(LIGHT_MODEL) : null]))
         .then(() => backend.precompile((done, total) => {
           if (this.isPreparing) this.notices.setHud(t('starting_kernels', { done, total }), true);
         }).catch(e => log('precompile', e)))
@@ -213,17 +215,16 @@ export class Player {
     return c.periodicRepair === false ? 0 : c.anime ? 2 : 1;
   }
 
-  // Video mode: one source frame of lookahead and cadence re-timing of drawings held on 2s; anime with cadence
-  // smoothing and repair on, for sources up to 30 fps. Animation is not drawn on twos at 60 fps, and there the
-  // lookahead only costs: a 1080p60 game clip lost 36 decoded frames in 30 s instead of 6.
+  // Video mode: one source frame of lookahead and cadence re-timing of drawings held on twos; Animation mode with
+  // cadence smoothing, sources up to 30 fps. At 60 fps animation is not drawn on twos and the lookahead only costs.
   videoMode() {
     const c = this.cfg;
     return !!(c.anime && c.cadenceSmoothing && this.slowSource);
   }
 
   // Held frames are told apart only at 32 ms a frame or more, where animation is drawn on twos and a change after a held
-  // frame is shown as drawn. Game footage in a 60 fps stream repeats frames unevenly (30 to 45 fps of its own), and
-  // there every change after a repeat lost its in-betweens: 60 to 100 pictures a second on 240 Hz instead of 236.
+  // frame is shown as drawn. Game footage in a 60 fps stream repeats frames unevenly, and every change after a repeat
+  // would lose its in-betweens.
   heldFrames() {
     return !!(this.cfg.anime && this.slowSource);
   }
@@ -244,10 +245,10 @@ export class Player {
   rememberStage(backend) {
     const spec = this.spec;
     if (!spec || !this.stage || !backend.autoStage(spec)) return;
-    const iterations = this.stage.iterations;
-    const known = spec.stage?.iterations;
-    if (known === undefined || iterations < known) {
-      stageStore.put(backend.stageKey(spec), { iterations, at: Date.now() });
+    const { iterations } = this.stage, lines = this.stage.internal[1];
+    const known = spec.stage;
+    if (!known || iterations < known.iterations || lines < (known.lines ?? Infinity)) {
+      stageStore.put(backend.stageKey(spec), { iterations, lines, at: Date.now() });
     }
   }
 
@@ -255,6 +256,8 @@ export class Player {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
       guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), integrated: this.sys.integrated, tune: null };
+    const model = this.backend.modelFor(spec, stageStore);
+    spec.model = this.backend.models[model] ? model : this.backend.models[MODEL] ? MODEL : LIGHT_MODEL;
     spec.tune = tuneStore.get(this.backend.tuneKey(spec));
     spec.stage = stageStore.get(this.backend.stageKey(spec));
     return spec;
@@ -275,9 +278,8 @@ export class Player {
       lookahead: !!this.spec?.video,
       gpuTimestamps: !!this.backend?.timestamps,
       playbackRate: this.playbackRate(),
-      // until the first measurement: with the fast render and linear t a generated frame is only the render (about
-      // 0.2 to 1 ms), the exact render about 1 ms at the 480 rung on a mid-range GPU. A seed far above the real cost
-      // kept fixed factors from generating at all, and held Auto at x2 wherever the measurement did not land
+      // until the first measurement; a seed far above the real cost keeps fixed factors from generating at all and
+      // holds Auto at x2 wherever the measurement does not land
       midCostSeedMs: this.backend?.sessionOptions(this.spec || { width: w, height: h, res: this.cfg.res }).linearT ? 1 : 3,
     };
   }
@@ -316,7 +318,7 @@ export class Player {
   ensureStream(width, height) {
     const spec = this.buildSpec(width, height);
     // the remembered stage and the autotune table steer the next build only: saving them after a warm-up must not
-    // rebuild the warmed-up stream, whose replacement would skip the warm-up and keep the first stage of its list
+    // rebuild the warmed-up stream and time its stages again
     const key = JSON.stringify({ ...spec, stage: undefined, tune: undefined });
     if (this.stream && key === this.streamKey) return false;
     const replacing = !!this.stream;
@@ -339,8 +341,31 @@ export class Player {
       wantsPair: () => pacer.wantsPair() };
       this.costs = new this.backend.adapters.CostSampler(this.costSink, this.backend.nudge);
     }
-    log('stream', `${width}x${height}`, spec.video ? 'video' : 'realtime', `rung ${spec.res}`, `repair ${spec.repair}`, spec.tune ? 'tuned' : 'untuned', this.backend.class);
+    log('stream', `${width}x${height}`, spec.video ? 'video' : 'realtime', spec.model, `rung ${spec.res}`, `repair ${spec.repair}`, spec.tune ? 'tuned' : 'untuned', this.backend.class);
     if (!spec.tune) this.scheduleTune(spec);
+    return true;
+  }
+
+  // Times the new stream's pair stages and keeps the one the GPU has room for; a FlyHighFG2 stream that settles below
+  // 480 lines is rebuilt on FlyHighFG2s and timed again. False when the player moved to another start or video.
+  async settleStream(backend, epoch, video) {
+    for (let pass = 0; pass < 2 && this.cfg.fg && this.stream && !this.warmedUp; pass++) {
+      const stream = this.stream;
+      const t0 = performance.now();
+      try { await backend.warmUp(stream); } catch (e) { if (stream === this.stream) log('warm-up skipped', e); }
+      if (epoch !== this.epoch || this.video !== video) return false;
+      if (stream !== this.stream) break;
+      this.warmedUp = true;
+      this.stage = stageOf(stream);
+      log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`, this.spec.model, this.stage?.label || '');
+      this.rememberStage(backend);
+      backend.rememberKernels();
+      if (!backend.outgrown(this.spec, this.stage)) break;
+      await backend.loadModel(LIGHT_MODEL);
+      if (epoch !== this.epoch || this.video !== video) return false;
+      if (!this.cfg.fg) break;
+      this.ensureStream(...this.poolDimsNow());
+    }
     return true;
   }
 
@@ -397,7 +422,8 @@ export class Player {
     if (this.cfg.debug) log('pipeline reset:', reason);
   }
 
-  // ---------- autotune (idle only: 5 to 15 s of GPU time on the engine, 0.3 s on the previous one) ----------
+  // ---------- autotune ----------
+  // it takes seconds of GPU time, so it waits for an idle player
   scheduleTune(spec) {
     clearTimeout(this.tuneTimer);
     const key = this.backend.tuneKey(spec);
@@ -446,8 +472,8 @@ export class Player {
     const ow = this.overlay.width, oh = this.overlay.height;
     if (this.wantsUpscale() && this.backend.f16 && Upscaler.needed(sw, sh, ow, oh)) return [sw, sh];
     if (ow && oh) {
-      // Above 1920x1080 the pool is no larger than the source: a 1080p video in a 4K canvas took a 4K pool, four
-      // times the memory and three times the render time for a picture the canvas scales just as well.
+      // Above 1920x1080 the pool is no larger than the source: a 4K pool for a 1080p video costs four times the memory
+      // for a picture the canvas scales just as well.
       const k = Math.min(1, Math.max(sw / ow, sh / oh, Math.min(1920 / ow, 1080 / oh)));
       return [Math.round(ow * k), Math.round(oh * k)];
     }
@@ -560,6 +586,7 @@ export class Player {
   // ---------- lifecycle ----------
   cancelLoops() {
     this.epoch++;
+    this.settling = null;
     if (this.rvfc.id !== null && this.rvfc.video) {
       try { this.rvfc.video.cancelVideoFrameCallback(this.rvfc.id); } catch { /* gone */ }
     }
@@ -632,19 +659,7 @@ export class Player {
         } else throw e;
       }
       if (epoch !== this.epoch || this.video !== video) return;
-      if (this.cfg.fg && this.stream && !this.warmedUp) {
-        const stream = this.stream;
-        const t0 = performance.now();
-        try { await backend.warmUp(stream); } catch (e) { if (stream === this.stream) log('warm-up skipped', e); }
-        if (epoch !== this.epoch || this.video !== video) return;
-        if (stream === this.stream) {
-          this.warmedUp = true;
-          this.stage = stageOf(stream);
-          log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`, this.stage?.label || '');
-          this.rememberStage(backend);
-          backend.rememberKernels();
-        }
-      }
+      if (!(await this.settleStream(backend, epoch, video))) return;
     }
     this.ensureUpscaler();
     this.running = true;
@@ -781,7 +796,23 @@ export class Player {
       }
       this.noteSourceInterval(pts);
       const [w, h] = this.poolDimsNow();
-      this.ensureStream(w, h);
+      if (this.ensureStream(w, h)) {
+        const settling = this.settleStream(this.backend, epoch, video)
+          .catch(e => log('warm-up skipped', e))
+          .finally(() => {
+            if (this.settling !== settling) return;
+            this.settling = null;
+            if (this.stream) this.freePictureInput();
+            this.pacer?.reset(performance.now());
+          });
+        this.settling = settling;
+      }
+      // the stream is timed before frames go in: until then the source frames show as they are
+      if (this.settling) {
+        this.present(this.pictureFrame(video), now);
+        this.stats.factor = 1;
+        return;
+      }
       stream = this.stream;
       if (this.lastPts !== null && pts > this.lastPts) {
         const d = (pts - this.lastPts) / (skipped + 1);
@@ -796,9 +827,8 @@ export class Player {
         return;
       }
       this.source.write(slot, video);
-      // the first frame after a start goes up at once: the canvas appears with the picture the video shows and holds
-      // it for the presentation delay, after which the Pacer's frames follow it forwards. Appearing with the Pacer's
-      // first frame instead stepped the picture back by that delay, and a fade blended the two timelines
+      // the first frame after a start goes up at once and holds for the presentation delay: appearing with the Pacer's
+      // first frame would step the picture back by that delay
       if (!this.overlay.visible) this.present(stream.inputTexture(slot), now, { source: slot });
       let kind = 'motion', motion;
       const gen = this.sourceGen;
@@ -809,8 +839,7 @@ export class Player {
         motion = c.motion;
       }
       const t = performance.now();
-      // media time as it is: the Pacer has the playback rate. Dividing here as well made a 60 fps video at 1.5x read as
-      // 135 fps, and Auto stopped generating
+      // media time as it is: the Pacer applies the playback rate, and dividing here too would count it twice
       const flush = this.pacer.sourceFrame(t, { id: slot, ptsMs: pts, kind, motion, skipped });
       this.generate(t, flush);
       const p = this.costs.push(stream, slot, pts);
@@ -990,7 +1019,7 @@ export class Player {
       if (!this.running || epoch !== this.epoch || presenter !== this.presenter) return;
       if (!this.video?.paused || !this.video.videoWidth || !this.video.videoHeight || !this.overlay.fitSupported || !this.needsCanvas()) return;
       if (!this.cfg.fg) { this.present(this.pictureFrame(this.video), performance.now()); return; }
-      if (!this.stream || !this.source) return;
+      if (!this.stream || !this.source || this.settling) return;
       const slot = this.stream.nextInput(this.inUse());
       if (slot < 0) return;
       this.source.write(slot, this.video);
@@ -1166,7 +1195,7 @@ export class Player {
       engine: this.backend ? this.backend.class : null, blocked: this.blocked ? t('blocked_wasm') : null,
       fps: this.stats.fpsWin.length, factor: this.stats.factor,
       midMs: r ? +r.mid_cost_ms.toFixed(1) : 0, pairMs: r ? +r.pair_cost_ms.toFixed(1) : 0,
-      drops: this.stats.drops, res: this.cfg.res, stage: this.stage || null,
+      drops: this.stats.drops, res: this.cfg.res, stage: this.stage || null, model: this.spec?.model || null,
       rateLabel: this.rateLabel(), rateState: this.rateState(r),
       browserCallbackHz: r?.display?.measured ? r.display.raw_hz : null,
       presentationMode: this.needsCanvas() ? 'canvas' : 'native',

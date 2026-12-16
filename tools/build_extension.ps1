@@ -41,10 +41,14 @@ if ($EngineRepo) {
     $copies = @(
         @{ From = 'examples/web/pkg/flyhigh_web.js'; To = 'flyhigh_web.js' },
         @{ From = 'examples/web/pkg/flyhigh_web_bg.wasm'; To = 'flyhigh_web_bg.wasm' },
-        # Keep Framegen's VideoSource path, which avoids Chromium's hardware-decoded chroma copy bug.
-        @{ From = 'models/graph.json'; To = 'graph.json' },
-        @{ From = 'models/flyhighfg.json'; To = 'flyhighfg.json' },
-        @{ From = 'models/flyhighfg.bin'; To = 'flyhighfg.bin' },
+        # No adapters.js: Framegen's own keeps its VideoSource path, which avoids Chromium's hardware-decoded chroma
+        # copy bug.
+        @{ From = 'models/flyhighfg2/graph.json'; To = 'graph2.json' },
+        @{ From = 'models/flyhighfg2/flyhighfg.json'; To = 'flyhighfg2.json' },
+        @{ From = 'models/flyhighfg2/flyhighfg.bin'; To = 'flyhighfg2.bin' },
+        @{ From = 'models/flyhighfg2s/graph.json'; To = 'graph2s.json' },
+        @{ From = 'models/flyhighfg2s/flyhighfg.json'; To = 'flyhighfg2s.json' },
+        @{ From = 'models/flyhighfg2s/flyhighfg.bin'; To = 'flyhighfg2s.bin' },
         @{ From = 'models/WEIGHTS_LICENSE.md'; To = 'WEIGHTS_LICENSE.md' }
     )
     foreach ($copy in $copies) {
@@ -55,28 +59,31 @@ if ($EngineRepo) {
     Write-Host "engine payload refreshed from $engine"
 }
 
-# The FlyHigh engine: the wasm-bindgen module, the browser adapters, the model (graph, manifest, f16 weights).
+# The FlyHigh engine: the wasm-bindgen module, the browser adapters, the two models (graph, manifest, f16 weights).
 Assert-ExactFiles -Directory $engineRoot -AllowedNames @(
     'flyhigh_web.js', 'flyhigh_web_bg.wasm', 'adapters.js',
-    'graph.json', 'flyhighfg.json', 'flyhighfg.bin', 'WEIGHTS_LICENSE.md'
+    'graph2.json', 'flyhighfg2.json', 'flyhighfg2.bin',
+    'graph2s.json', 'flyhighfg2s.json', 'flyhighfg2s.bin', 'WEIGHTS_LICENSE.md'
 )
 $wasmHeader = [System.IO.File]::ReadAllBytes((Join-Path $engineRoot 'flyhigh_web_bg.wasm'))[0..3]
 if (($wasmHeader -join ',') -ne '0,97,115,109') { throw 'flyhigh_web_bg.wasm is not a WebAssembly module' }
-$flyManifest = Get-Content -Raw -LiteralPath (Join-Path $engineRoot 'flyhighfg.json') | ConvertFrom-Json
-$flyTensors = $flyManifest.PSObject.Properties['tensors']
-if ($null -eq $flyTensors) { throw "flyhighfg.json has no 'tensors' table" }
-$flyEnd = [long]0
-foreach ($tensorProperty in $flyTensors.Value.PSObject.Properties) {
-    $entry = $tensorProperty.Value
-    $elements = [long]1
-    foreach ($dimensionValue in @($entry.shape)) { $elements *= [long]$dimensionValue }
-    $end = [long]$entry.offset + $elements
-    if ($end -gt $flyEnd) { $flyEnd = $end }
-}
-$flyExpectedBytes = $flyEnd * 2   # little-endian f16
-$flyActualBytes = (Get-Item -LiteralPath (Join-Path $engineRoot 'flyhighfg.bin')).Length
-if ($flyActualBytes -ne $flyExpectedBytes) {
-    throw "FlyHigh weights size mismatch (expected $flyExpectedBytes bytes, got $flyActualBytes)"
+foreach ($stem in @('flyhighfg2', 'flyhighfg2s')) {
+    $flyManifest = Get-Content -Raw -LiteralPath (Join-Path $engineRoot "$stem.json") | ConvertFrom-Json
+    $flyTensors = $flyManifest.PSObject.Properties['tensors']
+    if ($null -eq $flyTensors) { throw "$stem.json has no 'tensors' table" }
+    $flyEnd = [long]0
+    foreach ($tensorProperty in $flyTensors.Value.PSObject.Properties) {
+        $entry = $tensorProperty.Value
+        $elements = [long]1
+        foreach ($dimensionValue in @($entry.shape)) { $elements *= [long]$dimensionValue }
+        $end = [long]$entry.offset + $elements
+        if ($end -gt $flyEnd) { $flyEnd = $end }
+    }
+    $flyExpectedBytes = $flyEnd * 2   # little-endian f16
+    $flyActualBytes = (Get-Item -LiteralPath (Join-Path $engineRoot "$stem.bin")).Length
+    if ($flyActualBytes -ne $flyExpectedBytes) {
+        throw "$stem weights size mismatch (expected $flyExpectedBytes bytes, got $flyActualBytes)"
+    }
 }
 $moduleHead = Get-Content -TotalCount 40 -LiteralPath (Join-Path $engineRoot 'flyhigh_web.js') | Out-String
 if ($moduleHead -notmatch 'FhEngine|export') { throw 'flyhigh_web.js does not look like the wasm-bindgen module' }

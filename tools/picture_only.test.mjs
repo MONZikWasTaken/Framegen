@@ -59,6 +59,7 @@ function fixture() {
       },
     },
     async loadModel() { interp.models++; },
+    models: { fg2: {} }, modelFor: () => 'fg2', needsLight: () => false, outgrown: () => false,
     precompile: async () => {},
     sessionOptions: () => ({}), tuneKey: () => 'fake', stageKey: () => 'fake', autoStage: () => false,
     pacerDefaults: () => ({}),
@@ -213,21 +214,45 @@ test('Picture Mode stays live while FG prepares, then can switch back and releas
   resolve();
   await player.kernelsReady;
   await frame(3);
+  // a stream opened during playback is timed before frames go in; meanwhile they show as they are
+  assert.deepEqual(interp, { models: 1, streams: 1, pacers: 1, released: 0, pushed: 0 });
+  assert.equal(drawn.at(-1), textures[1]);
+  await player.settling;
+  await frame(4);
   assert.deepEqual(interp, { models: 1, streams: 1, pacers: 1, released: 0, pushed: 1 });
   assert.equal(textures[0].destroyed, true);
+  assert.equal(textures[1].destroyed, true);
 
   const classification = Promise.withResolvers();
   player.backend.nudge = { wrap: p => p };
   player.stream.classify = () => classification.promise;
-  const interrupted = frame(4);
+  const interrupted = frame(5);
   cfg.fg = false;
   player.applySettings(new Set(['fg']));
   classification.reject(new Error('retired stream'));
   await interrupted;
-  await frame(5);
+  await frame(6);
   assert.equal(interp.released, 1);
   assert.equal(player.pacer, null);
-  assert.equal(drawn.at(-1), textures[1]);
+  assert.equal(drawn.at(-1), textures[2]);
+});
+
+test('a stream rebuilt during playback for a new size is timed before frames go in', async () => {
+  const { player, video, overlay, cfg, backend, interp, frame } = fixture();
+  let warmUps = 0;
+  backend.warmUp = async () => { warmUps++; };
+  cfg.fg = true;
+  await player.start(video);
+  await frame(1);
+  assert.deepEqual([interp.streams, warmUps, interp.pushed], [1, 1, 1]);
+  overlay.width = 1280;
+  overlay.height = 720;
+  await frame(2);
+  assert.deepEqual([interp.streams, warmUps, interp.pushed], [2, 2, 1]);
+  await player.settling;
+  await frame(3);
+  assert.deepEqual([interp.streams, warmUps, interp.pushed], [2, 2, 2]);
+  player.stop();
 });
 
 test('a paused video redraws its Picture Mode, and a resize and stop release the scratch texture', async () => {

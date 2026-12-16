@@ -1,10 +1,12 @@
-import { EngineBackend, loadEngine } from '../extension/src/engine.js';
+import { EngineBackend, loadEngine, MODEL } from '../extension/src/engine.js';
 
 const root = new URL('../extension/engine/', import.meta.url);
-const urls = Object.fromEntries([
-  ['graph', 'graph.json'],
-  ['manifest', 'flyhighfg.json'], ['weights', 'flyhighfg.bin'],
-].map(([key, file]) => [key, new URL(file, root).href]));
+const urls = {
+  [MODEL]: Object.fromEntries([
+    ['graph', 'graph2.json'],
+    ['manifest', 'flyhighfg2.json'], ['weights', 'flyhighfg2.bin'],
+  ].map(([key, file]) => [key, new URL(file, root).href])),
+};
 
 export function phaseCases(width, height) {
   const common = EngineBackend.prototype.sessionOptions({
