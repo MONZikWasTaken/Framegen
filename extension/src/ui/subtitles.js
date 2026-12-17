@@ -7,6 +7,13 @@ const SITE_SUBTITLE_SELECTORS = [
   '.vds-captions', '.ytp-caption-window-container', '.player-timedtext',
 ].join(',');
 
+// Players keep the addresses of their seek previews, chapters and ad marks in text tracks too: those are not for reading.
+export function shownCues(video) {
+  return Array.from(video.textTracks || [])
+    .filter(track => ['subtitles', 'captions'].includes(track.kind) && track.mode !== 'disabled' && track.activeCues)
+    .flatMap(track => Array.from(track.activeCues));
+}
+
 export class Subtitles {
   constructor() {
     this.layer = null;
@@ -68,11 +75,7 @@ export class Subtitles {
 
   renderCues() {
     if (!this.cueRoot || !this.trackVideo) return;
-    const cues = [];
-    for (const track of Array.from(this.trackVideo.textTracks || [])) {
-      if (track.mode === 'disabled' || !track.activeCues) continue;
-      for (const cue of Array.from(track.activeCues)) cues.push(cue);
-    }
+    const cues = shownCues(this.trackVideo);
     this.cueRoot.replaceChildren();
     cues.forEach((cue, index) => {
       const box = document.createElement('div');

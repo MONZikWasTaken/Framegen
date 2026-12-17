@@ -9,7 +9,7 @@ import { Subtitles } from './ui/subtitles.js';
 import { ControlBar, CompareSplit } from './ui/bar.js';
 import { Controls, pointInsideRect } from './ui/controls.js';
 import { svgIcon } from './ui/icons.js';
-import { usesSiteControls, inFeed, keepTwitchControlsAboveOverlay, biggestVideo, autoStartEligible } from './sites.js';
+import { SiteControls, usesSiteControls, inFeed, keepTwitchControlsAboveOverlay, biggestVideo, autoStartEligible } from './sites.js';
 import { installBenchBridge, benchToken } from './bench.js';
 import { watchKickDvr } from './kick-dvr.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
@@ -27,6 +27,7 @@ export async function boot() {
   let controls = null;
   let bar = null;
   let split = null;
+  const siteControls = new SiteControls();
   let toggling = false;
   let settingsReady = !!bench;
   let hoverVideo = null, hoverScanAt = -1e9, mouseMoveAt = -1e9, preloadFailedAt = -1e9;
@@ -80,13 +81,15 @@ export async function boot() {
     const cfg = settings.cfg;
     const video = player.video;
     if (!controls) return;
-    if (cfg.hoverReveal && (video.controls || !usesSiteControls(video))) {
-      bar.layout(rect, now < controls.revealUntil, now);
+    const pointerNear = now < controls.revealUntil;
+    if (cfg.hoverReveal && (video.controls || (!usesSiteControls(video) && siteControls.needOurs(video, overlay, rect, pointerNear, now)))) {
+      bar.layout(rect, pointerNear, now);
     } else {
       bar.hide();
     }
     bar.update();
-    notices.layout(rect, { hud: cfg.showFps || player.isPreparing, watermark: cfg.showWatermark });
+    const siteBar = pointerNear && !video.controls && (usesSiteControls(video) || siteControls.has);
+    notices.layout(rect, { hud: cfg.showFps || player.isPreparing, watermark: cfg.showWatermark, siteBar });
     notices.warn(player.warningText(player.report()), now, rect, cfg.showWarnings);
     if (controls.isVisible()) controls.place(rect, video);
     split.layout(rect, cfg.compare);
@@ -152,7 +155,7 @@ export async function boot() {
       try { await player.start(video); }
       catch (e) {
         player.preparing(false);
-        notices.showCritical(t('framegen_error', { detail: e?.message || e }));
+        notices.showCritical(e?.notice ? e.message : t('framegen_error', { detail: e?.message || e }));
         if (!player.blocked) log(e);
       }
     } finally { toggling = false; }

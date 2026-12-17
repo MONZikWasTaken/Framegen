@@ -596,6 +596,12 @@
   "cors_unreadable": {
     "message": "Framegen：因 CORS 限制无法读取视频"
   },
+  "protected_video": {
+    "message": "Framegen：此视频受 DRM 保护，浏览器不向扩展提供画面"
+  },
+  "no_frames": {
+    "message": "Framegen：浏览器未提供此视频的画面"
+  },
   "redraw_failed": {
     "message": "Framegen：无法重新绘制已暂停的视频"
   },
@@ -661,6 +667,9 @@
   },
   "warning_auto_gpu": {
     "message": "GPU 无法维持两倍帧率，请降低画质"
+  },
+  "warning_browser_limit": {
+    "message": "浏览器每秒只绘制此页面 {rate} 次。请关闭浏览器的节能或省电模式"
   },
   "warning_fixed_gpu": {
     "message": "当前画质下 GPU 能维持 {actual} 倍帧率，设置值为 {requested} 倍。"

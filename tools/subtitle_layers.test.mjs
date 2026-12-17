@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { paintsOverVideo } from '../extension/src/ui/subtitles.js';
+import { paintsOverVideo, shownCues } from '../extension/src/ui/subtitles.js';
 
 const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const element = (rect, children = []) => ({
@@ -44,4 +44,12 @@ test('without a hit test only a layer about the size of the video is raised', ()
   assert.equal(paintsOverVideo(captions, captions.getBoundingClientRect(), video, videoBranch, videoRect), true);
   const content = element(box(240, 0, 1236, 2088));
   assert.equal(paintsOverVideo(content, box(296, 422, 132, 20), video, videoBranch, videoRect), false);
+});
+
+test('only subtitles and captions are drawn, not the preview addresses a player keeps in a track', () => {
+  const track = (kind, mode, ...cues) => ({ kind, mode, activeCues: cues });
+  const video = { textTracks: [track('metadata', 'hidden', 'https://image.test/storyboard.jpg#xywh=0,0'), track('chapters', 'hidden', 'Intro'),
+    track('subtitles', 'disabled', 'off'), track('subtitles', 'showing', 'Hello'), track('captions', 'hidden', '[door]')] };
+  assert.deepEqual(shownCues(video), ['Hello', '[door]']);
+  assert.deepEqual(shownCues({}), []);
 });

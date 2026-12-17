@@ -31,6 +31,23 @@ Output slots are a small ring: a slot is free once its frame was presented, or 2
 Pacer dropped it. Input slots the host still needs (the Pacer's history, the compare ring, the slot on screen) are
 passed to `nextInput`; the ring grows up to 24 slots.
 
+The canvas takes the browser's preferred format. Firefox shows a canvas straight from the GPU in that format only
+(`bgra8unorm` on Windows); in any other one, with software compositing or with
+`dom.webgpu.allow-present-without-readback` off, it reads every frame back through the CPU and the page stalls for 50 to
+100 ms when presents come close together. The player counts those stalls: six within three seconds turn on the Pacer's
+`min_present_interval_ms` (7) and keep the GPU polled (`ReadbackNudge.hold`) while the video plays.
+
+## Over the site's player
+
+The canvas lies right after the `<video>` in its parent, at `z-index` 2 or the video's own when that is higher.
+`SiteControls` (`src/sites.js`) decides whose control bar shows. With the pointer over the video it hit-tests the lower part
+of the picture: two or more buttons or sliders above the canvas are the site's bar, and Framegen's stays away. Controls
+that lie between the canvas and the video are covered by the canvas, which then moves to the video's own layer. Only
+where there is neither does Framegen show its own bar. YouTube, Twitch, Kick, Vimeo and Niconico are known to have one.
+
+A video with `mediaKeys` is checked for pixels before anything starts: protected frames are black or refused, and the
+viewer is told so.
+
 ## Models
 
 The extension ships FlyHighFG2 (`flyhighfg2.json`, `flyhighfg2.bin`, `graph2.json`) and its light version FlyHighFG2s
@@ -38,7 +55,7 @@ The extension ships FlyHighFG2 (`flyhighfg2.json`, `flyhighfg2.bin`, `graph2.jso
 stream:
 
 - an integrated GPU runs FlyHighFG2s and never loads FlyHighFG2. The GPU is told by its adapter name or, where the
-  adapter info is empty (Firefox), by the WebGL renderer string, which names the vendor;
+  adapter info is empty (Firefox), by the WebGL renderer string, whose vendor is also the name shown there;
 - elsewhere FlyHighFG2 runs, unless its stage remembered for this GPU and frame size is below 480 lines. When a
   warm-up on the auto stages (below) settles there, the player loads FlyHighFG2s and warms up a new stream on it;
 - FlyHighFG2s is loaded at start where FlyHighFG2 settled below 480 lines on this GPU at any frame size.
@@ -66,9 +83,9 @@ Realtime mode runs with `fastRender` and `linearT` on the auto stages and on a r
 renders the exact path, which the cadence re-timing needs. Scene cuts use the extension's threshold (a mean cell
 difference above 90 of 765), not the engine's default 0.06.
 
-The autotune (`engine.autotune`, seconds of GPU time) runs while the video is paused, or after two minutes of playback,
-once per model, GPU, rung and pool size; the table is stored in `chrome.storage.local` (`fcTune`) and applied at the
-next stream build.
+The autotune (`engine.autotune`, seconds of GPU time; not in Firefox, which compiles every variant again and shows
+nothing meanwhile) runs while the video is paused, or after two minutes of playback, once per model, GPU, rung and pool
+size; the table is stored in `chrome.storage.local` (`fcTune`) and applied at the next stream build.
 
 ## Pages whose CSP blocks WebAssembly
 

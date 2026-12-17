@@ -31,8 +31,9 @@ export function installBenchBridge({ token, settings, player, version, biggestVi
         case 'configure': {
           if (player.isRunning()) throw new Error('configure requires a stopped product path');
           const p = message.payload || {};
-          settings.set({ ...Profiles.DEFAULT_SETTINGS, ...p, debug: false, hoverReveal: false, showFps: false,
-            showWatermark: false, compare: false, hdr: false }, { persist: false });
+          // the FPS plate and the hover controls stay as a viewer has them: they cost frames in Firefox
+          settings.set({ ...Profiles.DEFAULT_SETTINGS, debug: false, showWatermark: false, compare: false, hdr: false, ...p },
+            { persist: false });
           return { ...settings.cfg };
         }
         case 'prepare': {

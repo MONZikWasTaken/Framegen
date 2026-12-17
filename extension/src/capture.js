@@ -38,4 +38,23 @@ export async function makeReadable(video, log) {
   log('video reloaded with CORS, pixels readable now');
 }
 
+// A video with DRM attached gives an extension black frames (Chromium) or refuses them (Firefox), even where the stream
+// itself is clear. One pixel that is not black within two seconds says this browser hands them over after all.
+export async function framesReadable(video, timeoutMs = 2000) {
+  const width = 32, height = 18;
+  const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  for (const end = performance.now() + timeoutMs; ;) {
+    try {
+      ctx.drawImage(video, 0, 0, width, height);
+      const { data } = ctx.getImageData(0, 0, width, height);
+      for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) > 16) return true;
+    } catch (e) {
+      // cross-origin, not protected: the CORS reload deals with it
+      if (isCorsError(e)) return true;
+    }
+    if (video.paused || performance.now() > end) return false;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+}
+
 export const isCorsError = e => e?.name === 'SecurityError' || String(e).includes('cross-origin');

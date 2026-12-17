@@ -45,7 +45,8 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; }
 .details dt { color: var(--text-2); }
 .details dd { margin: 0; text-align: end; }
-.gpu-notice { margin: 0 13px 10px; padding: 0 0 0 8px; border-inline-start: 2px solid var(--warning); color: var(--warning); font-size: 12px; }
+.gpu-notice { margin: 0 13px 10px; color: var(--text-2); font-size: 12px; }
+.gpu-notice-warning { padding: 0 0 0 8px; border-inline-start: 2px solid var(--warning); color: var(--warning); }
 .gpu-notice p { margin: 0; }
 .text-button { padding: 1px 0 0; border: 0; background: transparent; color: inherit; text-decoration: underline; }
 

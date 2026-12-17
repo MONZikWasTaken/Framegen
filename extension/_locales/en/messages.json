@@ -342,7 +342,7 @@
     "message": "Still nothing? Update the GPU driver from NVIDIA/AMD/Intel - old drivers get blocklisted."
   },
   "laptop_gpus": {
-    "message": "Two GPUs (laptop)"
+    "message": "Two GPUs"
   },
   "laptop_gpus_hint": {
     "message": "Browsers on Windows often land on the integrated GPU - fps barely improves."
@@ -596,6 +596,12 @@
   "cors_unreadable": {
     "message": "Framegen: the video is not readable (CORS)"
   },
+  "protected_video": {
+    "message": "Framegen: this video is protected (DRM), so the browser does not give its frames to extensions"
+  },
+  "no_frames": {
+    "message": "Framegen: the browser gives no frames of this video"
+  },
   "redraw_failed": {
     "message": "Framegen: could not redraw the paused video"
   },
@@ -661,6 +667,9 @@
   },
   "warning_auto_gpu": {
     "message": "The GPU cannot keep up even at 2x: lower the quality"
+  },
+  "warning_browser_limit": {
+    "message": "The browser draws this page only {rate} times a second. Turn off its energy or battery saver"
   },
   "warning_fixed_gpu": {
     "message": "The GPU sustains {actual}× at this quality, not {requested}×"

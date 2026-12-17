@@ -54,6 +54,9 @@ export class Presenter {
   constructor(device, canvas, log) {
     this.device = device;
     this.log = log;
+    // Firefox shows a canvas straight from the GPU in this format only. Any other one is read back through the CPU, which
+    // stopped the page for 50 to 100 ms several times a second.
+    this.sdrFormat = navigator.gpu.getPreferredCanvasFormat();
     this.ctx = canvas.getContext('webgpu');
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.pipe = null;
@@ -68,12 +71,12 @@ export class Presenter {
   configure({ hdr, hdrPeak = 2, sharpness, pictureMode: mode = 'original' }) {
     let hdrOn = !!hdr;
     try {
-      this.ctx.configure({ device: this.device, format: hdrOn ? 'rgba16float' : 'rgba8unorm', alphaMode: 'opaque',
+      this.ctx.configure({ device: this.device, format: hdrOn ? 'rgba16float' : this.sdrFormat, alphaMode: 'opaque',
         ...(hdrOn ? { colorSpace: 'srgb', toneMapping: { mode: 'extended' } } : {}) });
     } catch (e) {
       this.log('hdr configure failed, falling back to SDR', e);
       hdrOn = false;
-      this.ctx.configure({ device: this.device, format: 'rgba8unorm', alphaMode: 'opaque' });
+      this.ctx.configure({ device: this.device, format: this.sdrFormat, alphaMode: 'opaque' });
     }
     // compiled off the thread that composites the page: a synchronous pipeline on a site whose shader cache is cold
     // held the video for about 0.2 s at the first present
@@ -81,7 +84,7 @@ export class Presenter {
       const module = this.device.createShaderModule({ code: BLIT_VS + fs });
       return this.device.createRenderPipelineAsync({ layout: 'auto',
         vertex: { module, entryPoint: 'vs' },
-        fragment: { module, entryPoint: 'fs', targets: [{ format: hdrOn ? 'rgba16float' : 'rgba8unorm' }] } });
+        fragment: { module, entryPoint: 'fs', targets: [{ format: hdrOn ? 'rgba16float' : this.sdrFormat }] } });
     };
     this.pipe = null;
     this.sourcePipe = null;
