@@ -71,13 +71,14 @@ export const stageStore = {
 // The kernels the default configurations compile (realtime at 720p and 1080p, the 720 rung), recorded with FlyHighFG2
 // and FlyHighFG2s. Periodic repair and cadence smoothing, both off by default, add theirs on first use; what a device
 // compiles beyond this list is remembered in kernelStore.
-const DEFAULT_KERNELS = ['age_tiles', 'avgpool', 'binary', 'blendmix', 'chcopy', 'chcopy_odd', 'classify',
-  'classify_cells', 'classify_move', 'classify_sum', 'contrail_feats', 'contrail_gate', 'contrail_k', 'contrail_save',
-  'contrail_tau', 'convex', 'film', 'fine_a', 'fine_b', 'gmatch', 'grad', 'interp', 'keep_static', 'keep_static_age',
-  'keep_static_age_tex', 'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma', 'pack_maps',
-  'pack_maps_pick', 'photo_stats', 'pick_cols', 'pick_rows', 'pin_stats', 'render_static', 'render_tex',
-  'sad', 'skreduce', 'static_mask_bits', 'tconv', 'tconv32', 'tex_down', 'tex_down_h', 'tex_down_sep', 'tex_down_v',
-  'tex_in', 'tex_out', 'unary', 'warp'];
+const DEFAULT_KERNELS = ['age_tiles', 'anchor_edges', 'anchor_motion', 'anchor_raise', 'anchor_spread', 'avgpool',
+  'binary', 'blendmix', 'chcopy', 'chcopy_odd', 'classify', 'classify_cells', 'classify_move', 'classify_sum',
+  'contrail_feats', 'contrail_gate', 'contrail_k', 'contrail_save', 'contrail_tau', 'convex', 'film', 'fine_a',
+  'fine_b', 'gmatch', 'grad', 'interp', 'keep_static', 'keep_static_age', 'keep_static_age_tex',
+  'keep_static_change_tex', 'keep_static_lock', 'keep_static_near', 'luma', 'pack_maps', 'pack_maps_pick',
+  'photo_stats', 'pick_cols', 'pick_rows', 'pin_stats', 'render_static', 'render_tex', 'sad', 'skreduce',
+  'static_mask_bits', 'tconv', 'tconv32', 'tex_down', 'tex_down_h', 'tex_down_sep', 'tex_down_v', 'tex_in',
+  'tex_out', 'unary', 'warp'];
 // Kernels compiled per animation frame: Chrome compiles in the process that composites the page, and on a cold shader
 // cache (one per site) a stream's worth at once freezes the video.
 const KERNELS_PER_FRAME = 2;
