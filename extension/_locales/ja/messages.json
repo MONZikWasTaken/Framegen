@@ -596,6 +596,12 @@
   "cors_unreadable": {
     "message": "Framegen：CORSの制限により動画を読み取れません"
   },
+  "protected_video": {
+    "message": "Framegen：この動画はDRMで保護されているため、ブラウザは拡張機能にフレームを渡しません"
+  },
+  "no_frames": {
+    "message": "Framegen：ブラウザからこの動画のフレームを取得できません"
+  },
   "redraw_failed": {
     "message": "Framegen：一時停止中の動画を再描画できませんでした"
   },
@@ -661,6 +667,9 @@
   },
   "warning_auto_gpu": {
     "message": "GPUが2倍の生成にも追いつきません。生成品質を下げてください"
+  },
+  "warning_browser_limit": {
+    "message": "ブラウザがこのページを毎秒{rate}回しか描画していません。省電力機能をオフにしてください"
   },
   "warning_fixed_gpu": {
     "message": "この品質ではGPUが維持できるのは{actual}倍です（設定は{requested}倍）。"

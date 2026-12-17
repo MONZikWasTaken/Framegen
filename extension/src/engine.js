@@ -149,6 +149,17 @@ export function webglRenderer() {
   } catch { return ''; }
 }
 
+// "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x2484) Direct3D11 vs_5_0 ps_5_0, D3D11)" -> the card's name. Firefox rounds
+// the model ("GeForce GTX 980 ..., or similar" on an RTX card), and a wrong card reads worse than the vendor alone.
+export function rendererName(renderer) {
+  if (/or similar/i.test(renderer)) {
+    const vendor = [['NVIDIA', /nvidia|geforce/i], ['AMD', /amd|radeon/i], ['Intel', /intel/i], ['Apple', /apple/i]].find(([, is]) => is.test(renderer));
+    return vendor ? `${vendor[0]} GPU` : '';
+  }
+  const inside = /^ANGLE \([^,]*, (.*)$/.exec(renderer)?.[1] ?? renderer;
+  return inside.replace(/ (?:\(0x[0-9a-f]+\) ?)?(?:Direct3D|OpenGL|Vulkan|Metal|vs_\d).*$/i, '').trim();
+}
+
 export class EngineBackend {
   constructor(mod, adapters, engine, urls, gpuName) {
     this.kind = 'engine';
@@ -161,8 +172,8 @@ export class EngineBackend {
     this.modelLoading = {};
     this.device = engine.device();
     this.info = engine.info();
-    this.name = gpuName || this.info.name || 'unknown GPU';
     this.hidden = !gpuName;
+    this.name = gpuName || rendererName(webglRenderer()) || this.info.name || 'unknown GPU';
     this.class = this.info.class;
     this.f16 = this.info.class !== 'portable-f32';
     this.timestamps = !!this.info.timestamps;
@@ -292,8 +303,8 @@ export class EngineBackend {
   }
 
   // setOptions replaces all options, so every update must carry these too
-  pacerDefaults() {
-    return this.adapters.pacerDefaults();
+  pacerDefaults(slowPresent) {
+    return this.adapters.pacerDefaults(slowPresent);
   }
 
   createPacer(options) {

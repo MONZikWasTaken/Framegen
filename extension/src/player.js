@@ -3,8 +3,8 @@
 // present on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything
 // GPU-side lives on the backend's device: the stream's slots, the canvas, the upscaler.
 import { log } from './log.js';
-import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, isIntegrated, webglRenderer } from './engine.js';
-import { makeReadable, isCorsError } from './capture.js';
+import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, isIntegrated, webglRenderer, rendererName } from './engine.js';
+import { makeReadable, isCorsError, framesReadable } from './capture.js';
 import { Presenter } from './present.js';
 import { Profiles } from './profiles.js';
 import { Upscaler } from './upscale.js';
@@ -20,6 +20,13 @@ const SR_URLS = { weights: url('assets/rt_sr.bin'), manifest: url('assets/rt_sr.
 const MAX_INPUTS = 24, MAX_OUTPUTS = 20;
 // an output not named by a present within this time after its due was dropped or superseded: the slot is free again
 const OUTPUT_HOLD_MS = 250;
+const UNREADABLE_FRAMES = 30;
+// a playing video that gives no frame for this long will not give one
+const NO_FRAMES_MS = 6000;
+// Firefox reading the canvas back through the CPU shows as this many stalls of the page within the window
+const PRESENT_STALLS = 6, PRESENT_STALL_WINDOW_MS = 3000;
+// a count given up is tried again: one bad stretch (a run of cuts, a browser stall) must not cost the rest of the video
+const COUNT_RETRY_MS = 5000, COUNT_RETRY_MAX_MS = 80000;
 const UI_INTERVAL_MS = 1000 / 15;
 const HUD_INTERVAL_MS = 400;
 const TUNE_IDLE_POLL_MS = 3000, TUNE_FORCE_AFTER_MS = 120000;
@@ -81,7 +88,14 @@ export class Player {
     this.epoch = 0;
     this.rvfc = { id: null, video: null };
     this.paintedFrames = null;
+    this.unreadableFrames = 0;
+    this.noFramesSince = null;
+    this.slowPresent = false;
+    this.tickStalls = [];
+    this.lastTickAt = 0;
     this.countGivenUp = false;
+    this.countRetryAt = 0;
+    this.countRetryMs = COUNT_RETRY_MS;
     this.rafId = null;
     this.stream = null;
     this.streamKey = '';
@@ -116,6 +130,7 @@ export class Player {
     this.recovering = false;
     this.onSourceChange = () => this.resetPipeline('source change', true);
     this.onRateChange = () => this.resetPipeline('rate change', false);
+    this.onPlayState = () => this.holdGpu();
   }
 
   freshStats() {
@@ -176,9 +191,9 @@ export class Player {
       if (this.backend) return true;
       if (!adapter) return false;
       const info = adapter.info || {};
-      this.sys.gpu = info.description || [info.vendor, info.architecture].filter(Boolean).join(' ');
+      this.sys.gpu = info.description || [info.vendor, info.architecture].filter(Boolean).join(' ') || rendererName(webglRenderer());
       this.sys.f16 = adapter.features.has('shader-f16');
-      this.sys.integrated = isIntegrated(this.sys.gpu || webglRenderer());
+      this.sys.integrated = isIntegrated(this.sys.gpu);
       return true;
     } catch { return !!this.backend; }
   }
@@ -269,7 +284,7 @@ export class Player {
       : c.factor === 'target' ? { target: c.targetFps } : { factor: Number(c.factor) };
     const w = this.spec?.width || 848, h = this.spec?.height || 480;
     return {
-      ...this.backend?.pacerDefaults(),
+      ...this.backend?.pacerDefaults(this.slowPresent),
       mode,
       fpsLimit: c.factor === 'auto' ? c.fpsLimit : null,
       limitToDisplay: c.limitToDisplay !== false,
@@ -426,6 +441,8 @@ export class Player {
   // it takes seconds of GPU time, so it waits for an idle player
   scheduleTune(spec) {
     clearTimeout(this.tuneTimer);
+    // Firefox compiles every tuned variant again, and the GPU shows nothing for 1 to 2 s meanwhile; it gained nothing there
+    if (this.backend.adapters.FIREFOX) return;
     const key = this.backend.tuneKey(spec);
     const t0 = performance.now();
     const tick = () => {
@@ -602,11 +619,34 @@ export class Player {
       this.watched.removeEventListener('emptied', this.onSourceChange);
       this.watched.removeEventListener('seeking', this.onSourceChange);
       this.watched.removeEventListener('ratechange', this.onRateChange);
+      for (const type of ['play', 'pause']) this.watched.removeEventListener(type, this.onPlayState);
     }
     this.watched = video;
     video.addEventListener('emptied', this.onSourceChange);
     video.addEventListener('seeking', this.onSourceChange);
     video.addEventListener('ratechange', this.onRateChange);
+    for (const type of ['play', 'pause']) video.addEventListener(type, this.onPlayState);
+  }
+
+  holdGpu() {
+    this.backend?.nudge?.hold(this.slowPresent && this.running && !!this.video && !this.video.paused);
+  }
+
+  // Not every Firefox shows the canvas straight from the GPU (software compositing, a preference): there the page stops
+  // again and again while frames go up. Spaced presents and a polled GPU keep it going.
+  notePresentStalls(now) {
+    const gap = now - this.lastTickAt;
+    this.lastTickAt = now;
+    if (this.slowPresent || !this.backend?.adapters.FIREFOX || !this.overlay.visible || this.video.paused) return;
+    if (gap < 45 || gap > 400) return;
+    const stalls = this.tickStalls;
+    stalls.push(now);
+    while (stalls[0] < now - PRESENT_STALL_WINDOW_MS) stalls.shift();
+    if (stalls.length < PRESENT_STALLS) return;
+    this.slowPresent = true;
+    log('the browser stalls on canvas presents: spacing them');
+    this.holdGpu();
+    if (this.pacer) this.ensurePacer(now);
   }
 
   async start(video) {
@@ -614,11 +654,17 @@ export class Player {
     this.running = false;
     const epoch = this.cancelLoops();
     this.preparing(true);
+    if (video.mediaKeys && !(await framesReadable(video))) {
+      if (epoch === this.epoch) this.preparing(false);
+      throw Object.assign(new Error(t('protected_video')), { notice: true });
+    }
+    if (epoch !== this.epoch) return;
     if (this.video !== video) {
       this.slowSource = false;
       this.sourceRun = 0;
       this.paintedFrames = PaintedFrames.supported(video) ? new PaintedFrames(video) : null;
       this.countGivenUp = false;
+      this.countRetryMs = COUNT_RETRY_MS;
     }
     this.paintedFrames?.restart();
     this.video = video;
@@ -663,6 +709,9 @@ export class Player {
     }
     this.ensureUpscaler();
     this.running = true;
+    this.noFramesSince = null;
+    this.tickStalls = [];
+    this.holdGpu();
     this.pacer?.reset(performance.now());
     // the first seconds stall while the browser prepares pipelines: not a GPU limit
     this.pacer?.modeChange(performance.now());
@@ -701,6 +750,7 @@ export class Player {
     // kernels compiled while running (the classifier, the cadence composite, a tuned conv variant) join the list
     if (this.stream) this.backend?.rememberKernels();
     this.running = false;
+    this.holdGpu();
     this.cancelLoops();
     this.busyEpoch = null;
     this.releaseInterpolation();
@@ -735,6 +785,12 @@ export class Player {
   // ---------- source frames ----------
   onVideoFrame(metadata, epoch) {
     this.armVideoFrames(epoch);
+    if (this.countGivenUp && !this.paintedFrames && performance.now() >= this.countRetryAt) {
+      this.paintedFrames = new PaintedFrames(this.video);
+      this.countGivenUp = false;
+      log('painted frame count tried again');
+      this.resetPipeline('frame count', false);
+    }
     if (this.paintedFrames) return this.onFrameTime(metadata);
     if (this.frameWanted()) return this.takeFrame(epoch, at => this.callbackTiming(metadata, at));
   }
@@ -745,6 +801,8 @@ export class Player {
     if (frames.usable) return;
     this.paintedFrames = null;
     this.countGivenUp = true;
+    this.countRetryAt = performance.now() + this.countRetryMs;
+    this.countRetryMs = Math.min(this.countRetryMs * 2, COUNT_RETRY_MAX_MS);
     log('painted frame count does not follow the video, frames from the callbacks');
     this.resetPipeline('frame count', false);
   }
@@ -786,6 +844,8 @@ export class Player {
       }
       if (!this.cfg.fg || !this.interpolationReady) {
         this.present(this.pictureFrame(video), now);
+        this.unreadableFrames = 0;
+        this.noFramesSince = null;
         this.stats.factor = 1;
         return;
       }
@@ -848,6 +908,8 @@ export class Player {
       this.prev = slot;
       const history = Math.max(3, Math.ceil(this.pacer.delayMs() / Math.max(1, this.sourceIntervalMs / this.playbackRate())) + 3);
       this.recent.push(slot);
+      this.unreadableFrames = 0;
+      this.noFramesSince = null;
       while (this.recent.length > history) this.recent.shift();
       if (this.cfg.compare) {
         this.compareRing.push({ slot, at: t + this.pacer.delayMs() });
@@ -856,7 +918,13 @@ export class Player {
     } catch (e) {
       if (epoch !== this.epoch || (stream && stream !== this.stream)) return;
       if (e?.name === 'OperationError') {
-        log('frame skipped (decoder gap)');
+        const now = performance.now();
+        this.noFramesSince ??= now;
+        if (!video.paused && now - this.noFramesSince > NO_FRAMES_MS) this.fail(t(video.mediaKeys ? 'protected_video' : 'no_frames'), e);
+        else log('frame skipped (decoder gap)');
+      } else if (isCorsError(e) && ++this.unreadableFrames < UNREADABLE_FRAMES) {
+        // Firefox refuses the frames of a seek with SecurityError; a cross-origin video never gives one
+        if (this.unreadableFrames === 1) log('frame skipped (unreadable)', e?.name || e);
       } else if (isCorsError(e)) {
         this.fail(t('cors_unreadable'), e);
       } else {
@@ -928,6 +996,7 @@ export class Player {
   tickBody(now) {
     const video = this.video;
     if (video && !video.isConnected) { this.stop(); this.hooks.onVideoGone(); return; }
+    this.notePresentStalls(now);
     if (now >= this.nextUiAt) {
       this.nextUiAt = now + UI_INTERVAL_MS;
       const rect = video.getBoundingClientRect();
@@ -1041,6 +1110,7 @@ export class Player {
     log('device lost', info?.reason || 'unknown', info?.message || '');
     const video = this.video, wasRunning = this.running;
     this.running = false;
+    backend.nudge?.hold(false);
     this.cancelLoops();
     clearTimeout(this.tuneTimer);
     this.freePictureInput();
@@ -1107,6 +1177,8 @@ export class Player {
     const c = this.cfg;
     if (!c.fg || !r) return null;
     if (this.source?.path === 'canvas') return t('warning_old_firefox');
+    // Energy and battery savers draw a page 30 times a second; a display that slow is rare and reads the same
+    if (r.display?.measured && r.display.raw_hz > 20 && r.display.raw_hz < 35) return t('warning_browser_limit', { rate: Math.round(r.display.raw_hz) });
     const presents = Math.max(1, this.stats.fpsWin.length);
     const dropping = (this.stats.dropWin.length / 2) / presents > 0.12;
     const fixed = typeof c.factor === 'number';

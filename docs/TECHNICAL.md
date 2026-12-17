@@ -37,7 +37,8 @@ docs/                    technical notes
 
 ## Limits
 
-- DRM sites (Netflix, Crunchyroll, anything on EME) hand every extension black frames. YouTube and plain
+- DRM sites (Netflix, Crunchyroll, anything on EME) hand every extension black frames; Framegen says so and leaves the
+  video alone. YouTube and plain
   `<video>`/MSE sites are fine.
 - Interpolation cannot recover what a very low frame rate leaves out: at 5 fps there is too little information between
   frames, and fast motion shows artifacts.

@@ -48,14 +48,15 @@ export class Notices {
     this.hud.style.display = visible ? 'block' : 'none';
   }
 
-  layout(rect, { hud, watermark }) {
+  layout(rect, { hud, watermark, siteBar = false }) {
     this.hud.style.left = (rect.left + 8) + 'px';
     this.hud.style.top = (rect.top + 8) + 'px';
     this.hud.style.maxWidth = Math.max(120, rect.width - 16) + 'px';
     if (!this.critical) this.hud.style.display = hud ? 'block' : 'none';
     this.watermark.style.display = watermark ? 'block' : 'none';
     this.watermark.style.left = (rect.left + 10) + 'px';
-    this.watermark.style.top = (rect.bottom - 26) + 'px';
+    // above the site's control bar while it shows: the label lay on its play button
+    this.watermark.style.top = (rect.bottom - (siteBar ? 84 : 26)) + 'px';
   }
 
   hideAll() {

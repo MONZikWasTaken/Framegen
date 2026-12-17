@@ -342,7 +342,7 @@
     "message": "Если это не помогло, обновите драйвер GPU с сайта NVIDIA, AMD или Intel. Браузер может блокировать старые драйверы."
   },
   "laptop_gpus": {
-    "message": "Два GPU на ноутбуке"
+    "message": "Два GPU"
   },
   "laptop_gpus_hint": {
     "message": "В Windows браузер нередко использует встроенный GPU, из-за чего FPS почти не растёт."
@@ -596,6 +596,12 @@
   "cors_unreadable": {
     "message": "Framegen: не удалось прочитать видео из-за CORS"
   },
+  "protected_video": {
+    "message": "Framegen: это видео защищено (DRM), браузер не отдаёт его кадры расширениям"
+  },
+  "no_frames": {
+    "message": "Framegen: браузер не отдаёт кадры этого видео"
+  },
   "redraw_failed": {
     "message": "Framegen: не удалось перерисовать кадр на паузе"
   },
@@ -661,6 +667,9 @@
   },
   "warning_auto_gpu": {
     "message": "GPU не справляется даже с 2×. Снизьте качество."
+  },
+  "warning_browser_limit": {
+    "message": "Браузер рисует страницу всего {rate} раз в секунду. Выключите в нём экономию энергии или батареи"
   },
   "warning_fixed_gpu": {
     "message": "При этом качестве GPU поддерживает {actual}× из заданных {requested}×"

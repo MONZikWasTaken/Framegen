@@ -5,31 +5,39 @@
 
 export const FIREFOX = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
 
-/** Pacer option defaults for this browser: Firefox's compositor stalls 40 to 90 ms when two canvas presents come
- * closer than 7 ms. Spread them into your own options. */
-export function pacerDefaults() {
-  return FIREFOX ? { min_present_interval_ms: 7 } : {};
+/** Pacer options for a Firefox that reads the canvas back through the CPU (`slowPresent`: software compositing, or its
+ * direct path switched off): there it stalls 40 to 90 ms when two presents come closer than 7 ms. */
+export function pacerDefaults(slowPresent = false) {
+  return FIREFOX && slowPresent ? { min_present_interval_ms: 7 } : {};
 }
 
 /** Firefox resolves mapAsync only on its GPU polls (70 to 100 ms) unless work is submitted; empty submits while a
- * readback is pending bring it to 5 ms. Wrap every promise of a readback: classify, stats, cost, readRgba. */
+ * readback is pending bring it to 5 ms. Wrap every promise of a readback: classify, stats, cost, readRgba.
+ * Canvas presents wait on the same polls: once one frame is late the next present waits up to 100 ms, the page's
+ * frames stop with it, and playback settles at 10 fps. `hold(true)` keeps the submits going while frames are made. */
 export class ReadbackNudge {
   constructor(device, enabled = FIREFOX) {
-    this.device = device; this.enabled = enabled; this.pending = 0; this.running = false;
+    this.device = device; this.enabled = enabled; this.pending = 0; this.held = false; this.running = false;
   }
   wrap(promise) {
     if (!this.enabled) return promise;
     this.pending++;
-    if (!this.running) {
-      this.running = true;
-      const tick = () => {
-        if (this.pending <= 0) { this.running = false; return; }
-        try { this.device.queue.submit([]); } catch { /* the device is gone */ }
-        setTimeout(tick, 1);
-      };
-      setTimeout(tick, 0);
-    }
+    this.kick();
     return promise.finally(() => { this.pending--; });
+  }
+  hold(on) {
+    this.held = !!on;
+    if (this.enabled && this.held) this.kick();
+  }
+  kick() {
+    if (this.running) return;
+    this.running = true;
+    const tick = () => {
+      if (this.pending <= 0 && !this.held) { this.running = false; return; }
+      try { this.device.queue.submit([]); } catch { /* the device is gone */ }
+      setTimeout(tick, 1);
+    };
+    setTimeout(tick, 0);
   }
 }
 

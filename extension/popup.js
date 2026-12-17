@@ -27,7 +27,9 @@ function render(status) {
   if (hint) writeText('stateHint', t(hint));
 
   $('details').hidden = !status?.hasAdapter;
-  $('gpuNotice').hidden = !status?.hasAdapter || !status.integrated;
+  $('gpuNotice').hidden = !status?.hasAdapter;
+  $('gpuNotice').classList.toggle('gpu-notice-warning', !!status?.integrated);
+  $('gpuIntegrated').hidden = !status?.integrated;
   if (status?.hasAdapter) {
     writeText('gpu', status.gpu && status.gpu !== '-' ? status.gpu : t('popup_gpu_name_unavailable'));
   }

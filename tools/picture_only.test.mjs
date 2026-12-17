@@ -111,7 +111,7 @@ for (const fg of [false, true]) {
     Object.assign(video, { videoWidth: 1280, videoHeight: 720 });
     Object.assign(cfg, { fg, pictureMode: 'vivid', sr: false });
     backend.f16 = true;
-    backend.nudge = { wrap: p => p };
+    backend.nudge = { wrap: p => p, hold() {} };
     player.hooks.splitX = () => 0.5;
     overlay.reveal = () => {};
     const srInputs = [], upscaled = { width: 2560, height: 1440 };
@@ -169,7 +169,7 @@ test('a slow upscale is skipped and the Pacer forgets its present cost once', as
   Object.assign(video, { videoWidth: 1280, videoHeight: 720 });
   Object.assign(cfg, { fg: true, pictureMode: 'detail', sr: false });
   backend.f16 = true;
-  backend.nudge = { wrap: p => p };
+  backend.nudge = { wrap: p => p, hold() {} };
   player.hooks.splitX = () => 0.5;
   overlay.reveal = () => {};
   const srInputs = [];
@@ -224,7 +224,7 @@ test('Picture Mode stays live while FG prepares, then can switch back and releas
   assert.equal(textures[1].destroyed, true);
 
   const classification = Promise.withResolvers();
-  player.backend.nudge = { wrap: p => p };
+  player.backend.nudge = { wrap: p => p, hold() {} };
   player.stream.classify = () => classification.promise;
   const interrupted = frame(5);
   cfg.fg = false;
@@ -329,7 +329,7 @@ for (const waitingOn of ['classification', 'cadence stats']) {
   test(`FG can restart with old ${waitingOn} pending without unblocking a busy new stream`, async () => {
     const { player, video, cfg, backend, interp, frame } = fixture();
     cfg.fg = true;
-    backend.nudge = { wrap: p => p };
+    backend.nudge = { wrap: p => p, hold() {} };
     await player.start(video);
     await frame(1);
 
