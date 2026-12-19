@@ -49,6 +49,7 @@ function fixture() {
       },
     },
     adapters: {
+      FIREFOX: false,
       VideoSource: class {
         constructor(device, inputs) { this.inputs = inputs; }
         write(slot, video) { writes.push([this.inputs.inputTexture(slot), video]); }
@@ -59,7 +60,7 @@ function fixture() {
       },
     },
     async loadModel() { interp.models++; },
-    models: { fg2: {} }, modelFor: () => 'fg2', needsLight: () => false, outgrown: () => false,
+    models: { fg2: {} }, modelsFor: () => ['fg2'],
     precompile: async () => {},
     sessionOptions: () => ({}), tuneKey: () => 'fake', stageKey: () => 'fake', autoStage: () => false,
     pacerDefaults: () => ({}),
@@ -67,11 +68,12 @@ function fixture() {
       interp.streams++;
       const fgTexture = { width, height };
       return { nextInput: () => 0, inputTexture: () => fgTexture, classify: async () => ({ kind: 'motion' }),
-        free() { interp.released++; } };
+        setPairSlices: noop, free() { interp.released++; } };
     },
     createPacer() {
       interp.pacers++;
       return { reset: noop, modeChange() { modeChanges++; }, setOptions: noop, sourceFrame: () => [], delayMs: () => 0,
+        pairSlices: () => 1,
         costSample(...sample) { gpuSamples.push(sample); return true; },
         free() { pacersFreed++; } };
     },
@@ -214,12 +216,13 @@ test('Picture Mode stays live while FG prepares, then can switch back and releas
   resolve();
   await player.kernelsReady;
   await frame(3);
-  // a stream opened during playback is timed before frames go in; meanwhile they show as they are
-  assert.deepEqual(interp, { models: 1, streams: 1, pacers: 1, released: 0, pushed: 0 });
+  // a stream opened during playback is timed before frames go in; meanwhile they show as they are (Chromium loads
+  // FlyHighFG2 and FlyHighFG2s)
+  assert.deepEqual(interp, { models: 2, streams: 1, pacers: 1, released: 0, pushed: 0 });
   assert.equal(drawn.at(-1), textures[1]);
   await player.settling;
   await frame(4);
-  assert.deepEqual(interp, { models: 1, streams: 1, pacers: 1, released: 0, pushed: 1 });
+  assert.deepEqual(interp, { models: 2, streams: 1, pacers: 1, released: 0, pushed: 1 });
   assert.equal(textures[0].destroyed, true);
   assert.equal(textures[1].destroyed, true);
 
@@ -288,7 +291,7 @@ test('stopping FG frees the stream and pacer once, and re-enabling does not relo
 
   await player.start(video);
   await frame(2);
-  assert.deepEqual(interp, { models: 1, streams: 2, pacers: 2, released: 1, pushed: 2 });
+  assert.deepEqual(interp, { models: 2, streams: 2, pacers: 2, released: 1, pushed: 2 });
   player.stop();
 });
 

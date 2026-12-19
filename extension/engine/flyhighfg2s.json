@@ -20,7 +20,7 @@
   "default_K": 1,
   "K_range": [
    1,
-   2
+   1
   ],
   "dtype": "f16",
   "bytes_per_elem": 2,
@@ -35,7 +35,7 @@
   },
   "render_sampling": "bicubic",
   "vis_classes": 4,
-  "lifted_iterations": 1
+  "lifted_iterations": 0
  },
  "tensors": {
   "enc.e1.0.weight": {

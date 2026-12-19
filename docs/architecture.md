@@ -51,24 +51,27 @@ viewer is told so.
 ## Models
 
 The extension ships FlyHighFG2 (`flyhighfg2.json`, `flyhighfg2.bin`, `graph2.json`) and its light version FlyHighFG2s
-(`flyhighfg2s.json`, `flyhighfg2s.bin`, `graph2s.json`), whose pair stage costs less. `src/engine.js` picks one per
-stream:
+(`flyhighfg2s.json`, `flyhighfg2s.bin`, `graph2s.json`), whose pair stage costs less. `src/engine.js` gives each
+stream its models:
 
 - an integrated GPU runs FlyHighFG2s and never loads FlyHighFG2. The GPU is told by its adapter name or, where the
   adapter info is empty (Firefox), by the WebGL renderer string, whose vendor is also the name shown there;
-- elsewhere FlyHighFG2 runs, unless its stage remembered for this GPU and frame size is below 480 lines. When a
-  warm-up on the auto stages (below) settles there, the player loads FlyHighFG2s and warms up a new stream on it;
-- FlyHighFG2s is loaded at start where FlyHighFG2 settled below 480 lines on this GPU at any frame size.
+- a stream on the auto stages (below) opens with both, FlyHighFG2 first (`engine.streamLadder`): the warm-up walks
+  the stages of the two together and runs FlyHighFG2s where FlyHighFG2 would step below the 480-line network
+  FlyHighFG2s holds within the budget. Where it kept FlyHighFG2s for this GPU and frame size, the next stream there
+  starts on FlyHighFG2s alone;
+- any other stream runs the model the auto stages kept for this GPU and frame size, FlyHighFG2 where they kept none;
+- Chromium loads both models at start, Firefox, which has no auto stages, FlyHighFG2 only.
 
-The two models keep their remembered stages (`stage2|` and `stage2s|` keys in `fcStage`) and autotune tables (`fh2|`
-and `fh2s|` in `fcTune`) apart.
+The stage kept is remembered with its model (`ladder2|` keys in `fcStage`); the autotune tables are per model (`fh2|`
+and `fh2s|` in `fcTune`), and the one of the model the warm-up kept is the one tuned.
 
 ## Settings to engine options
 
 | Setting | Engine |
 |---|---|
 | Quality (288 to 1080) | session `internal` = the rung, clamped to the frame, `k` 1 |
-| Balanced on a frame above 960 px on the long side, realtime mode, Chromium, discrete GPU | the auto stages: session `internal: 'auto'`, `k` 0, `preciseMotion: 'auto'` (`false` for FlyHighFG2s). The engine times its pair stages at the warm-up (`settlePrecise`) and keeps the most precise one within its `precise_budget_ms`, from precise motion on the frame or an 800-line picture down to plain stages at 480, 352 and 264 lines. The stage kept is stored per model, GPU and frame size (`fcStage`) and the next stream starts there (`preciseIterations`, or the plain stage); a day later the whole ladder is timed again |
+| Balanced on a frame above 960 px on the long side, realtime mode, Chromium, discrete GPU | the auto stages: session `internal: 'auto'`, `k` 0, `preciseMotion: 'auto'` (`false` on FlyHighFG2s alone). The engine times its pair stages at the warm-up (`settlePrecise`) and keeps the most precise one within its `precise_budget_ms`, from precise motion on the frame or an 800-line picture down to plain stages at 480, 352 and 264 lines, of FlyHighFG2 and FlyHighFG2s in one ladder. These streams also turn on `crosswind` and `vernier` (FH_Crosswind for scrolled lists and slides of the whole picture, FH_Vernier for edges and text a pixel off): the search counts their time, so a GPU without it to spare keeps a smaller stage. The stage kept is stored with its model per GPU and frame size (`fcStage`) and the next stream starts there (`preciseIterations`, the plain stage, or FlyHighFG2s alone); a day later the whole ladder is timed again |
 | Animation mode | stream `heldFrames` on sources at 32 ms a frame or slower; `repair` 2 instead of 1 when Repeating-pattern repair is on |
 | Anime cadence smoothing (with Animation mode, on the same sources) | stream `mode: 'video'`, `cadence: true` (the engine raises `repair` to 1 for it), Pacer `lookahead` |
 | Repeating-pattern repair (off by default) | session `repair` 1 (2 with Animation mode), 0 when off |

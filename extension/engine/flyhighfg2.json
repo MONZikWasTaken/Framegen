@@ -1,7 +1,7 @@
 {
  "meta": {
   "model": "FlyHighFG2",
-  "format_version": 2,
+  "format_version": 3,
   "train_step": 60000,
   "cfg": {
    "c8": 32,

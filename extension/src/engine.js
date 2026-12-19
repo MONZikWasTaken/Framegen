@@ -5,14 +5,12 @@
 // Internal network sizes per Quality setting (the model's rungs). The engine clamps them to the frame.
 export const SIZES = { 288: [512, 288], 360: [640, 352], 480: [848, 480], 720: [1280, 720], 1080: [1920, 1088] };
 export const INPUT_SLOTS = 12;
-// FlyHighFG2 is the model; FlyHighFG2s, whose pair stage costs less, runs where FlyHighFG2 does not fit: an
-// integrated GPU, or a GPU where FlyHighFG2's stream settled below the 480-line stage (the engine's models/README.md).
+// FlyHighFG2 is the model; FlyHighFG2s, whose pair stage costs less, runs where FlyHighFG2 does not fit: on an
+// integrated GPU, and where the auto stages would take FlyHighFG2 below the network FlyHighFG2s holds, which the
+// engine's ladder of the two decides in one warm-up (the engine's models/README.md).
 export const MODEL = 'fg2', LIGHT_MODEL = 'fg2s';
-const FIT_LINES = 480;
 // the engine's precise-motion picture; a stage above it ran on the frame's own size
 const PRECISE_LINES = 800;
-// A plain stage below the 480-line rung, or below the frame where the frame is smaller; precise motion is above both.
-const belowFit = (stage, height) => stage.iterations === 0 && stage.lines < Math.min(FIT_LINES, height);
 export const OUTPUT_SLOTS = 8;
 // Scene cuts at a mean cell difference above 90 / 765: the engine's default 0.06 flags fast anime action as cuts.
 const SCENE_CUT = 90 / 765;
@@ -43,9 +41,9 @@ export const tuneStore = {
   },
 };
 
-// The pair stage the engine kept on a GPU at a frame size: `iterations` of precise motion, 0 for the plain stage, and
-// the `lines` of its network. A stream starts there instead of timing the stages above it; a day later it times them
-// all again.
+// The pair stage the auto stages kept on a GPU at a frame size: its `model`, `iterations` of precise motion, 0 for the
+// plain stage, and the `lines` of its network. A stream starts there instead of timing the stages above it; a day later
+// it times them all again.
 const STAGE_TTL_MS = 24 * 3600 * 1000;
 export const stageStore = {
   cache: {},
@@ -199,27 +197,14 @@ export class EngineBackend {
     return this.modelLoading[id];
   }
 
-  // FlyHighFG2s on an integrated GPU or where FlyHighFG2's remembered stage at this frame size is below 480 lines.
-  modelFor(spec, stages) {
-    if (spec.integrated) return LIGHT_MODEL;
-    const kept = stages.get(this.stageKey({ ...spec, model: MODEL }));
-    return kept && belowFit(kept, spec.height) ? LIGHT_MODEL : MODEL;
-  }
-
-  // FlyHighFG2 settled below 480 lines on this GPU at any frame size, so FlyHighFG2s loads up front.
-  needsLight(stages) {
-    const prefix = `stage2|${this.name}|`;
-    return Object.keys(stages.cache).some(key => {
-      const kept = key.startsWith(prefix) && stages.get(key);
-      return !!kept && belowFit(kept, Number(key.slice(key.lastIndexOf('x') + 1)));
-    });
-  }
-
-  // After a warm-up: FlyHighFG2's auto stages stepped below 480 lines, where the cheaper FlyHighFG2s keeps a larger
-  // picture.
-  outgrown(spec, stage) {
-    return spec.model === MODEL && this.autoStage(spec) && !!stage
-      && belowFit({ iterations: stage.iterations, lines: stage.internal[1] }, spec.height);
+  // The models a stream of `spec` runs, in order of preference: the auto stages walk FlyHighFG2's and FlyHighFG2s's
+  // stages together, or FlyHighFG2s's alone where they kept it here (`spec.stage`); any other stream runs the model
+  // they kept at this size, an integrated GPU FlyHighFG2s.
+  modelsFor(spec) {
+    const kept = spec.integrated || spec.stage?.model === LIGHT_MODEL ? LIGHT_MODEL : MODEL;
+    const wanted = kept === MODEL && this.autoStage(spec) ? [MODEL, LIGHT_MODEL] : [kept];
+    const loaded = wanted.filter(id => this.models[id]);
+    return loaded.length ? loaded : [this.models[MODEL] ? MODEL : LIGHT_MODEL];
   }
 
   sessionOptions(spec) {
@@ -235,9 +220,13 @@ export class EngineBackend {
         // FlyHighFG2s has no lifted level: the auto stages step down from the 480-line rung
         preciseMotion: known === 0 || spec.model === LIGHT_MODEL ? false : 'auto',
         ...(known >= 2 && !full ? { preciseIterations: known } : {}),
+        ...(spec.budgetMs ? { preciseBudgetMs: spec.budgetMs } : {}),
         repair: spec.repair,
         render: spec.render,
         staticProtection: spec.guard,
+        // the stage search counts their time against its budget: a GPU without it to spare keeps a smaller stage
+        crosswind: true,
+        vernier: true,
         nearestSource: true,
         fastRender: true,
         linearT: true,
@@ -283,7 +272,7 @@ export class EngineBackend {
   }
 
   stageKey(spec) {
-    return `${spec.model === LIGHT_MODEL ? 'stage2s' : 'stage2'}|${this.name}|${spec.width}x${spec.height}`;
+    return `ladder2|${this.name}|${spec.width}x${spec.height}`;
   }
 
   tuneKey(spec) {
@@ -292,14 +281,22 @@ export class EngineBackend {
     return `${spec.model === LIGHT_MODEL ? 'fh2s' : 'fh2'}|${this.name}|${internal}|${s.width}x${s.height}`;
   }
 
-  modelOf(spec) {
-    const model = this.models[spec.model || MODEL];
-    if (!model) throw new Error(`model ${spec.model || MODEL} is not loaded`);
+  modelOf(spec, id = spec.model || MODEL) {
+    const model = this.models[id];
+    if (!model) throw new Error(`model ${id} is not loaded`);
     return model;
   }
 
+  // A ladder builds a later model only when its auto stages reach one of that model's stages.
   openStream(spec) {
-    return this.engine.stream(this.modelOf(spec), this.sessionOptions(spec), this.streamOptions(spec));
+    const models = (spec.models || [spec.model || MODEL]).map(id => this.modelOf(spec, id));
+    const session = this.sessionOptions(spec), stream = this.streamOptions(spec);
+    if (models.length === 1) return this.engine.stream(models[0], session, stream);
+    const ladder = new this.mod.FhLadder();
+    try {
+      for (const model of models) ladder.push(model);
+      return this.engine.streamLadder(ladder, session, stream);
+    } finally { ladder.free(); }
   }
 
   // setOptions replaces all options, so every update must carry these too

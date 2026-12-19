@@ -53,3 +53,35 @@ test('a 30 Hz page names the energy saver', () => {
   assert.equal(player.warningText(report(60)), null);
   assert.equal(player.warningText(report(48)), null);
 });
+
+test('a quality too heavy for the display rate is named when frames drop, whatever the fixed rate setting', () => {
+  const player = new Player({ settings: { cfg: {} }, overlay: {}, hooks: {} });
+  player.source = { path: 'external' };
+  const report = pair_cost_ms => ({ display: { measured: true, raw_hz: 240 }, display_floor_ms: 4.17, pair_cost_ms, plan: { state: 'ok' } });
+  const dropping = share => { player.stats.fpsWin = Array(200).fill(0); player.stats.dropWin = Array(Math.round(400 * share)).fill(0); };
+  player.settings.cfg = { fg: true, factor: 'hz' };
+  dropping(0.08);
+  assert.notEqual(player.warningText(report(11.7)), null);
+  assert.equal(player.warningText(report(4.5)), null);
+  dropping(0.02);
+  assert.equal(player.warningText(report(11.7)), null);
+  player.settings.cfg = { fg: true, factor: 4 };
+  dropping(0.08);
+  assert.equal(player.warningText(report(4.5)), null);
+  dropping(0.2);
+  assert.notEqual(player.warningText(report(4.5)), null);
+});
+
+test('a heavy pair cut into slices is not named for drops it no longer causes', () => {
+  const player = new Player({ settings: { cfg: { fg: true, factor: 'hz' } }, overlay: {}, hooks: {} });
+  player.source = { path: 'external' };
+  const report = (pair_cost_ms, pair_slices) => ({ display: { measured: true, raw_hz: 240 }, display_floor_ms: 4.17, pair_cost_ms,
+    pair_slices, plan: { state: 'ok' } });
+  player.stats.fpsWin = Array(200).fill(0);
+  player.stats.dropWin = Array(32).fill(0);
+  assert.notEqual(player.warningText(report(20.7, 1)), null);
+  assert.equal(player.warningText(report(20.7, 8)), null);
+  player.settings.cfg = { fg: true, factor: 4 };
+  player.stats.dropWin = Array(80).fill(0);
+  assert.notEqual(player.warningText(report(20.7, 8)), null, 'a fixed factor that drops is still named');
+});
