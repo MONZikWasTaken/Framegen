@@ -34,6 +34,8 @@ export function installBenchBridge({ token, settings, player, version, biggestVi
           // the FPS plate and the hover controls stay as a viewer has them: they cost frames in Firefox
           settings.set({ ...Profiles.DEFAULT_SETTINGS, debug: false, showWatermark: false, compare: false, hdr: false, ...p },
             { persist: false });
+          // not a setting: a fast GPU tried with the stages a slower one keeps
+          player.benchBudgetMs = Number.isFinite(p.preciseBudgetMs) && p.preciseBudgetMs > 0 ? p.preciseBudgetMs : null;
           return { ...settings.cfg };
         }
         case 'prepare': {

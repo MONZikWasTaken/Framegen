@@ -50,6 +50,40 @@ test('presents are spaced only in a Firefox that keeps stalling on them', () => 
   assert.deepEqual(stalling.held, [true]);
 });
 
+test('spaced presents are tried without again, later after every relapse', () => {
+  const { player, updates } = firefoxPlayer();
+  const stall = from => { for (let t = from; t < from + 3000; t += 250) { player.notePresentStalls(t); player.notePresentStalls(t + 80); } };
+  const smooth = (from, to) => { for (let t = from; t < to; t += 4) player.notePresentStalls(t); };
+  stall(0);
+  assert.equal(player.slowPresent, true);
+  smooth(3000, 25000);
+  assert.equal(player.slowPresent, true);
+  smooth(25000, 34000);
+  assert.equal(player.slowPresent, false);
+  stall(40000);
+  assert.equal(player.slowPresent, true);
+  smooth(43000, 80000);
+  assert.equal(player.slowPresent, true, 'the second wait is twice the first');
+  smooth(80000, 104000);
+  assert.equal(player.slowPresent, false);
+  assert.deepEqual(updates, [true, false, true, false]);
+});
+
+test('HDR output is not offered in Firefox', () => {
+  const saved = [globalThis.window, globalThis.matchMedia];
+  globalThis.matchMedia = () => ({ matches: true });
+  globalThis.window = { matchMedia: globalThis.matchMedia };
+  try {
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const make = userAgent => {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent } });
+      try { return new Player({ settings: { cfg: {} }, overlay: {}, hooks: {} }); } finally { Object.defineProperty(globalThis, 'navigator', nav); }
+    };
+    assert.equal(make('Mozilla/5.0 (Windows NT 10.0; rv:162.0) Gecko/20100101 Firefox/162.0').sys.hdrOk, false);
+    assert.equal(make('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/160.0 Safari/537.36').sys.hdrOk, true);
+  } finally { [globalThis.window, globalThis.matchMedia] = saved; }
+});
+
 test('a paused video or another browser never counts as stalling', () => {
   for (const change of [p => { p.video.paused = true; }, p => { p.backend.adapters.FIREFOX = false; }, p => { p.overlay.visible = false; }]) {
     const { player } = firefoxPlayer();

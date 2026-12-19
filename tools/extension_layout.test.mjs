@@ -42,7 +42,7 @@ test('the engine payload is the module, its adapters and two models', () => {
     'flyhighfg2.json', 'flyhighfg2s.bin', 'flyhighfg2s.json', 'graph2.json', 'graph2s.json']);
   const wasm = readFileSync(join(extension, 'engine/flyhigh_web_bg.wasm'));
   assert.deepEqual([...wasm.subarray(0, 4)], [0, 0x61, 0x73, 0x6d]);
-  for (const [stem, model, format] of [['flyhighfg2', 'FlyHighFG2', 2], ['flyhighfg2s', 'FlyHighFG2s', 2]]) {
+  for (const [stem, model, format] of [['flyhighfg2', 'FlyHighFG2', 3], ['flyhighfg2s', 'FlyHighFG2s', 2]]) {
     const manifestJson = JSON.parse(readFileSync(join(extension, `engine/${stem}.json`), 'utf8'));
     assert.equal(manifestJson.meta.model, model);
     assert.equal(manifestJson.meta.format_version ?? 1, format);

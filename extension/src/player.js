@@ -25,6 +25,8 @@ const UNREADABLE_FRAMES = 30;
 const NO_FRAMES_MS = 6000;
 // Firefox reading the canvas back through the CPU shows as this many stalls of the page within the window
 const PRESENT_STALLS = 6, PRESENT_STALL_WINDOW_MS = 3000;
+// spaced presents are tried without again after this long, twice as long after every relapse
+const SLOW_PRESENT_RETRY_MS = 30000, SLOW_PRESENT_RETRY_MAX_MS = 480000;
 // a count given up is tried again: one bad stretch (a run of cuts, a browser stall) must not cost the rest of the video
 const COUNT_RETRY_MS = 5000, COUNT_RETRY_MAX_MS = 80000;
 const UI_INTERVAL_MS = 1000 / 15;
@@ -53,13 +55,15 @@ export const PRESENT_KEYS = ['hdr', 'hdrPeak', 'sharpness', 'pictureMode'];
 export const MODE_KEYS = ['fg', 'sr', 'hdr', 'sharpness', 'pictureMode', 'compare'];
 
 
-// The pair stage the engine kept at the warm-up (precise motion and its refinements, or the plain stage and passes).
-function stageOf(stream) {
+// The pair stage the engine kept at the warm-up (precise motion and its refinements, or the plain stage and passes) and
+// the model it runs, of the spec's models.
+function stageOf(stream, spec) {
   try {
     const r = stream.report();
     const label = r.precise_motion ? `precise x${r.precise_iterations}` : `plain k${r.k}`;
     const iterations = r.precise_motion ? r.precise_iterations : 0;
-    return { label, iterations, pairMs: r.precise_pair_ms ?? null, internal: [r.internal_width, r.internal_height] };
+    return { label, iterations, pairMs: r.precise_pair_ms ?? null, internal: [r.internal_width, r.internal_height],
+      model: spec.models?.[r.model_index ?? 0] ?? spec.model, name: r.model || '' };
   } catch { return null; }
 }
 
@@ -71,13 +75,16 @@ export class Player {
     this.notices = notices;
     this.hooks = hooks;
     this.benchMode = benchMode;
+    this.benchBudgetMs = null;
     this.backend = null;
     this.backendLoading = null;
     this.kernelsReady = null;
     this.interpolationReady = false;
     this.blocked = null;
     this.sys = { gpu: '-', f16: false, integrated: false, hdrOk: false, hdrOn: false };
-    try { this.sys.hdrOk = !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches); } catch { /* no media queries */ }
+    // Firefox shows a float canvas through the CPU (present.js): HDR there stalls the page
+    this.firefox = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
+    try { this.sys.hdrOk = !this.firefox && !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches); } catch { /* no media queries */ }
     this.video = null;
     this.slowSource = false;
     this.sourceRun = 0;
@@ -91,6 +98,8 @@ export class Player {
     this.unreadableFrames = 0;
     this.noFramesSince = null;
     this.slowPresent = false;
+    this.slowPresentWait = 0;
+    this.slowPresentUntil = 0;
     this.tickStalls = [];
     this.lastTickAt = 0;
     this.countGivenUp = false;
@@ -100,6 +109,7 @@ export class Player {
     this.stream = null;
     this.streamKey = '';
     this.spec = null;
+    this.startStages = new Map();
     // counts the resets within a stream: a frame taken before one must not reach the Pacer or the history after it
     this.sourceGen = 0;
     this.pacer = null;
@@ -198,13 +208,14 @@ export class Player {
     } catch { return !!this.backend; }
   }
 
-  // An integrated GPU loads FlyHighFG2s only; elsewhere FlyHighFG2s loads up front where FlyHighFG2 already settled
-  // below 480 lines on this GPU.
+  // An integrated GPU loads FlyHighFG2s only and Firefox FlyHighFG2 only. Chromium loads both: a ladder stream needs
+  // them when it opens, and the quality and the frame size that decide whether a stream runs the auto stages change
+  // without a new page.
   prepareInterpolation(backend) {
     if (!this.kernelsReady) {
       this.kernelsReady = Promise.all([tuneStore.loaded ? null : tuneStore.load(), stageStore.loaded ? null : stageStore.load()])
         .then(() => Promise.all([this.sys.integrated ? null : backend.loadModel(MODEL),
-          this.sys.integrated || backend.needsLight(stageStore) ? backend.loadModel(LIGHT_MODEL) : null]))
+          this.sys.integrated || !backend.adapters.FIREFOX ? backend.loadModel(LIGHT_MODEL) : null]))
         .then(() => backend.precompile((done, total) => {
           if (this.isPreparing) this.notices.setHud(t('starting_kernels', { done, total }), true);
         }).catch(e => log('precompile', e)))
@@ -260,22 +271,39 @@ export class Player {
   rememberStage(backend) {
     const spec = this.spec;
     if (!spec || !this.stage || !backend.autoStage(spec)) return;
-    const { iterations } = this.stage, lines = this.stage.internal[1];
-    const known = spec.stage;
-    if (!known || iterations < known.iterations || lines < (known.lines ?? Infinity)) {
-      stageStore.put(backend.stageKey(spec), { iterations, lines, at: Date.now() });
+    const { model, iterations } = this.stage, lines = this.stage.internal[1];
+    const key = backend.stageKey(spec), known = stageStore.get(key);
+    if (!known || model !== known.model || iterations < known.iterations || lines < (known.lines ?? Infinity)) {
+      stageStore.put(key, { model, iterations, lines, at: Date.now() });
     }
   }
 
   buildSpec(width, height) {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
-      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), integrated: this.sys.integrated, tune: null };
-    const model = this.backend.modelFor(spec, stageStore);
-    spec.model = this.backend.models[model] ? model : this.backend.models[MODEL] ? MODEL : LIGHT_MODEL;
+      guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), integrated: this.sys.integrated,
+      budgetMs: this.benchBudgetMs, tune: null };
+    const key = this.backend.stageKey(spec);
+    spec.stage = stageStore.get(key);
+    if (this.backend.autoStage(spec)) {
+      // a size's auto streams in one page start as its first did: the engine starts a stream of the same models and
+      // options at the stage it kept, which a start narrowed by the stage saved since would miss
+      if (!this.startStages.has(key)) this.startStages.set(key, spec.stage);
+      spec.stage = this.startStages.get(key);
+    }
+    spec.models = this.backend.modelsFor(spec);
+    spec.model = spec.models[0];
     spec.tune = tuneStore.get(this.backend.tuneKey(spec));
-    spec.stage = stageStore.get(this.backend.stageKey(spec));
     return spec;
+  }
+
+  // The tune table and the status follow the model the warm-up kept; the stream is not rebuilt for it.
+  followModel(backend) {
+    const spec = this.spec, model = this.stage?.model;
+    if (!spec || !model || model === spec.model) return;
+    spec.model = model;
+    spec.tune = tuneStore.get(backend.tuneKey(spec));
+    if (!spec.tune) this.scheduleTune(spec);
   }
 
   pacerOptions() {
@@ -292,6 +320,8 @@ export class Player {
       motionAdaptive: c.motionAdaptive !== false,
       lookahead: !!this.spec?.video,
       gpuTimestamps: !!this.backend?.timestamps,
+      // a pair over a tick and a half goes out in slices between the ticks' presents (tickBody)
+      slicePair: true,
       playbackRate: this.playbackRate(),
       // until the first measurement; a seed far above the real cost keeps fixed factors from generating at all and
       // holds Auto at x2 wherever the measurement does not land
@@ -332,9 +362,9 @@ export class Player {
   // The stream for the current pool size and settings; rebuilt when either changes (tens of milliseconds).
   ensureStream(width, height) {
     const spec = this.buildSpec(width, height);
-    // the remembered stage and the autotune table steer the next build only: saving them after a warm-up must not
-    // rebuild the warmed-up stream and time its stages again
-    const key = JSON.stringify({ ...spec, stage: undefined, tune: undefined });
+    // the remembered stage, the models it starts from and the autotune table steer the next build only: saving them
+    // after a warm-up must not rebuild the warmed-up stream and time its stages again
+    const key = JSON.stringify({ ...spec, stage: undefined, tune: undefined, models: undefined, model: undefined });
     if (this.stream && key === this.streamKey) return false;
     const replacing = !!this.stream;
     const now = performance.now();
@@ -356,31 +386,26 @@ export class Player {
       wantsPair: () => pacer.wantsPair() };
       this.costs = new this.backend.adapters.CostSampler(this.costSink, this.backend.nudge);
     }
-    log('stream', `${width}x${height}`, spec.video ? 'video' : 'realtime', spec.model, `rung ${spec.res}`, `repair ${spec.repair}`, spec.tune ? 'tuned' : 'untuned', this.backend.class);
+    log('stream', `${width}x${height}`, spec.video ? 'video' : 'realtime', spec.models.join(' > '), `rung ${spec.res}`, `repair ${spec.repair}`, spec.tune ? 'tuned' : 'untuned', this.backend.class);
     if (!spec.tune) this.scheduleTune(spec);
     return true;
   }
 
-  // Times the new stream's pair stages and keeps the one the GPU has room for; a FlyHighFG2 stream that settles below
-  // 480 lines is rebuilt on FlyHighFG2s and timed again. False when the player moved to another start or video.
+  // Times the new stream's pair stages, of every model it holds, and keeps the one the GPU has room for. False when the
+  // player moved to another start or video.
   async settleStream(backend, epoch, video) {
-    for (let pass = 0; pass < 2 && this.cfg.fg && this.stream && !this.warmedUp; pass++) {
-      const stream = this.stream;
-      const t0 = performance.now();
-      try { await backend.warmUp(stream); } catch (e) { if (stream === this.stream) log('warm-up skipped', e); }
-      if (epoch !== this.epoch || this.video !== video) return false;
-      if (stream !== this.stream) break;
-      this.warmedUp = true;
-      this.stage = stageOf(stream);
-      log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`, this.spec.model, this.stage?.label || '');
-      this.rememberStage(backend);
-      backend.rememberKernels();
-      if (!backend.outgrown(this.spec, this.stage)) break;
-      await backend.loadModel(LIGHT_MODEL);
-      if (epoch !== this.epoch || this.video !== video) return false;
-      if (!this.cfg.fg) break;
-      this.ensureStream(...this.poolDimsNow());
-    }
+    if (!this.cfg.fg || !this.stream || this.warmedUp) return true;
+    const stream = this.stream;
+    const t0 = performance.now();
+    try { await backend.warmUp(stream); } catch (e) { if (stream === this.stream) log('warm-up skipped', e); }
+    if (epoch !== this.epoch || this.video !== video) return false;
+    if (stream !== this.stream) return true;
+    this.warmedUp = true;
+    this.stage = stageOf(stream, this.spec);
+    log('warm-up', `${(performance.now() - t0).toFixed(0)} ms`, this.stage?.name || this.spec.model, this.stage?.label || '');
+    this.rememberStage(backend);
+    this.followModel(backend);
+    backend.rememberKernels();
     return true;
   }
 
@@ -637,13 +662,25 @@ export class Player {
   notePresentStalls(now) {
     const gap = now - this.lastTickAt;
     this.lastTickAt = now;
-    if (this.slowPresent || !this.backend?.adapters.FIREFOX || !this.overlay.visible || this.video.paused) return;
+    if (this.slowPresent) {
+      if (now < this.slowPresentUntil) return;
+      // one bad stretch (a compile, a busy page) must not keep a browser that shows the canvas directly at spaced presents
+      this.slowPresent = false;
+      this.tickStalls = [];
+      log('presents are no longer spaced');
+      this.holdGpu();
+      if (this.pacer) this.ensurePacer(now);
+      return;
+    }
+    if (!this.backend?.adapters.FIREFOX || !this.overlay.visible || this.video.paused) return;
     if (gap < 45 || gap > 400) return;
     const stalls = this.tickStalls;
     stalls.push(now);
     while (stalls[0] < now - PRESENT_STALL_WINDOW_MS) stalls.shift();
     if (stalls.length < PRESENT_STALLS) return;
     this.slowPresent = true;
+    this.slowPresentWait = Math.min(2 * (this.slowPresentWait || SLOW_PRESENT_RETRY_MS / 2), SLOW_PRESENT_RETRY_MAX_MS);
+    this.slowPresentUntil = now + this.slowPresentWait;
     log('the browser stalls on canvas presents: spacing them');
     this.holdGpu();
     if (this.pacer) this.ensurePacer(now);
@@ -902,6 +939,7 @@ export class Player {
       // media time as it is: the Pacer applies the playback rate, and dividing here too would count it twice
       const flush = this.pacer.sourceFrame(t, { id: slot, ptsMs: pts, kind, motion, skipped });
       this.generate(t, flush);
+      stream.setPairSlices(this.pacer.pairSlices());
       const p = this.costs.push(stream, slot, pts);
       if (p.statsPending) await this.backend.nudge.wrap(stream.stats());
       if (epoch !== this.epoch || stream !== this.stream || gen !== this.sourceGen) return;
@@ -1032,7 +1070,10 @@ export class Player {
     }
     while (this.stats.dropWin.length && this.stats.dropWin[0] < now - 2000) this.stats.dropWin.shift();
     this.stats.factor = tick.factor;
-    this.generate(now, tick.generate);
+    let requests = tick.generate;
+    // the next slice of a pair goes behind this tick's present; the pair's in-betweens wait for its last one
+    if (this.stream.slicesLeft() > 0 && this.stream.slice() === 0) requests = requests.concat(this.pacer.pairReady(now));
+    this.generate(now, requests);
     if (now - this.hudAt > HUD_INTERVAL_MS) {
       this.hudAt = now;
       // showFps is the switch for the plate itself; Debug only picks the verbose text
@@ -1180,9 +1221,12 @@ export class Player {
     // Energy and battery savers draw a page 30 times a second; a display that slow is rare and reads the same
     if (r.display?.measured && r.display.raw_hz > 20 && r.display.raw_hz < 35) return t('warning_browser_limit', { rate: Math.round(r.display.raw_hz) });
     const presents = Math.max(1, this.stats.fpsWin.length);
-    const dropping = (this.stats.dropWin.length / 2) / presents > 0.12;
+    // presents wait behind a pair, or a slice of one, on the GPU: one that takes several display ticks hitches at any rate
+    // above the source's
+    const heavy = r.display_floor_ms > 0 && r.pair_cost_ms / (r.pair_slices || 1) > 2.5 * r.display_floor_ms;
+    const dropping = (this.stats.dropWin.length / 2) / presents > (heavy ? 0.04 : 0.12);
     const fixed = typeof c.factor === 'number';
-    if (fixed && dropping) return t('warning_drops');
+    if ((fixed || (heavy && c.factor !== 'auto')) && dropping) return t('warning_drops');
     const plan = r.plan;
     if (c.factor === 'auto' && plan?.state === 'no_two_x_gpu') return t('warning_auto_gpu');
     if (plan?.warning && !['measuring', 'factor'].includes(plan.state)
@@ -1203,7 +1247,7 @@ export class Player {
     const srcHz = r.source_hz ? r.source_hz.toFixed(0) : '?';
     return [
       `${v.videoWidth}x${v.videoHeight}@${srcHz} → ${fps}fps ×${this.stats.factor} (${this.rateLabel(tEnglish)})`,
-      `pair ${r.pair_cost_ms.toFixed(1)} + mid ${mid.toFixed(1)}ms@${this.cfg.res}p · present ${r.present_cost_ms.toFixed(1)}`,
+      `pair ${r.pair_cost_ms.toFixed(1)}${r.pair_slices > 1 ? ` /${r.pair_slices}` : ''} + mid ${mid.toFixed(1)}ms@${this.cfg.res}p · present ${r.present_cost_ms.toFixed(1)}`,
       `buf ${r.delay_ms.toFixed(0)} · rAF ${r.display.display_hz}Hz · late ${r.late_avg_ms.toFixed(1)}`,
       `drop ${this.stats.drops} (${r.pressure.toFixed(1)}) · penalty ${r.penalty}+${r.strain_penalty}`,
       `cut ${r.counters.cuts} hold ${r.counters.holds} · motion ${r.motion_avg.toFixed(0)} · queue ${r.queued}`,
@@ -1234,7 +1278,7 @@ export class Player {
     }
     const engine = this.backend?.class || (this.blocked
       ? `unavailable (${tEnglish('blocked_wasm')})` : 'not loaded');
-    const hdr = !this.sys.hdrOk ? 'display not HDR' : c.hdr ? (this.sys.hdrOn ? `on, peak ${c.hdrPeak}x` : 'failed, SDR') : 'off';
+    const hdr = this.firefox ? 'not in Firefox' : !this.sys.hdrOk ? 'display not HDR' : c.hdr ? (this.sys.hdrOn ? `on, peak ${c.hdrPeak}x` : 'failed, SDR') : 'off';
     const lines = [
       `GPU: ${this.sys.gpu || 'unknown GPU'}${this.sys.integrated ? ' ⚠ INTEGRATED' : ''}`,
       `engine: ${engine}`,
@@ -1251,7 +1295,7 @@ export class Player {
         `out: ${this.stats.fpsWin.length}fps · factor ×${this.stats.factor}`,
         `browser callbacks: ${r.display.measured ? r.display.display_hz + 'Hz' : 'measuring'} · source: ${r.source_hz ? r.source_hz.toFixed(2) : '?'}fps`,
         this.intakeLine(),
-        `pair: ${r.pair_cost_ms.toFixed(1)}ms · mid: ${r.mid_cost_ms.toFixed(1)}ms @ ${c.res}p · present: ${r.present_cost_ms.toFixed(1)}ms`,
+        `pair: ${r.pair_cost_ms.toFixed(1)}ms${r.pair_slices > 1 ? ` in ${r.pair_slices} slices` : ''} · mid: ${r.mid_cost_ms.toFixed(1)}ms @ ${c.res}p · present: ${r.present_cost_ms.toFixed(1)}ms`,
         `delay: ${r.delay_ms.toFixed(0)}ms · drops: ${this.stats.drops} · queue: ${r.queued}`,
         `VRAM pool: ~${pool.toFixed(0)}MB${this.spec?.video ? ' · video mode (lookahead)' : ''}`);
     }

@@ -22,6 +22,7 @@ function playerForTest(initialOutputs, write = () => true) {
     addOutput: () => textures.push(null) - 1,
     outputTexture: slot => textures[slot],
     inputTexture: slot => `source-${slot}`,
+    slicesLeft: () => 0,
   };
   player.costs = {
     generate(_stream, request, slot) {

@@ -1,7 +1,7 @@
 {
  "meta": {
   "model": "FlyHighFG2",
-  "format_version": 2,
+  "format_version": 3,
   "weights": "flyhighfg.bin/.json",
   "inputs": {
    "A": "[B,3,H,W] in [0,1], H,W % 32 == 0",
@@ -727,6 +727,7 @@
     "linf"
    ],
    "mode": "fwd",
+   "phase": "middle",
    "op": "mul_t"
   },
   {
@@ -737,6 +738,7 @@
     "linb"
    ],
    "mode": "bwd",
+   "phase": "middle",
    "op": "mul_t"
   },
   {
@@ -976,6 +978,7 @@
    "out": [
     "tau"
    ],
+   "phase": "middle",
    "op": "contrail_plane"
   },
   {
@@ -1051,9 +1054,62 @@
     "d_flow"
    ],
    "out": [
-    "flow_t"
+    "flow_m"
    ],
    "op": "add"
+  },
+  {
+   "in": [
+    "flow_m"
+   ],
+   "out": [
+    "flow_mf"
+   ],
+   "a": 0,
+   "b": 2,
+   "op": "slice"
+  },
+  {
+   "in": [
+    "flow_m"
+   ],
+   "out": [
+    "flow_mb"
+   ],
+   "a": 2,
+   "b": 4,
+   "op": "slice"
+  },
+  {
+   "in": [
+    "flow_mf"
+   ],
+   "out": [
+    "flow_tf"
+   ],
+   "mode": "fwd",
+   "op": "mul_t"
+  },
+  {
+   "in": [
+    "flow_mb"
+   ],
+   "out": [
+    "flow_tb"
+   ],
+   "mode": "bwd",
+   "op": "mul_t"
+  },
+  {
+   "in": [
+    "flow_tf",
+    "flow_tb"
+   ],
+   "out": [
+    "flow_t"
+   ],
+   "axis": 1,
+   "op": "concat"
   },
   {
    "in": [
