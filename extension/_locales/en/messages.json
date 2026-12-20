@@ -591,7 +591,7 @@
     "message": "Framegen: the video lacks CORS, reloading it"
   },
   "integrated_advice": {
-    "message": "The browser is using the integrated GPU ({gpu}). In Windows Settings → Display → Graphics, choose High performance for the browser, then restart it."
+    "message": "The browser is using the integrated GPU ({gpu}), so Framegen runs its lighter model. If this computer also has a dedicated GPU, choose High performance for the browser in Windows Settings → Display → Graphics, then restart it."
   },
   "cors_unreadable": {
     "message": "Framegen: the video is not readable (CORS)"

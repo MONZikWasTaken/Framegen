@@ -3,7 +3,7 @@
 // present on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything
 // GPU-side lives on the backend's device: the stream's slots, the canvas, the upscaler.
 import { log } from './log.js';
-import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, isIntegrated, webglRenderer, rendererName } from './engine.js';
+import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, integratedGpu, webglRenderer, rendererName } from './engine.js';
 import { makeReadable, isCorsError, framesReadable } from './capture.js';
 import { Presenter } from './present.js';
 import { Profiles } from './profiles.js';
@@ -81,7 +81,7 @@ export class Player {
     this.kernelsReady = null;
     this.interpolationReady = false;
     this.blocked = null;
-    this.sys = { gpu: '-', f16: false, integrated: false, hdrOk: false, hdrOn: false };
+    this.sys = { gpu: '-', f16: false, integrated: false, renderer: '', hdrOk: false, hdrOn: false };
     // Firefox shows a float canvas through the CPU (present.js): HDR there stalls the page
     this.firefox = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
     try { this.sys.hdrOk = !this.firefox && !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches); } catch { /* no media queries */ }
@@ -180,7 +180,7 @@ export class Player {
         }
         this.sys.gpu = backend.name;
         this.sys.f16 = backend.f16;
-        this.sys.integrated = isIntegrated(backend.hidden ? webglRenderer() : backend.name);
+        this.detectGpu(backend.hidden ? '' : backend.name);
         backend.device.lost
           .then(info => this.onDeviceLost(backend, info))
           .catch(e => log('device loss handler', e));
@@ -192,6 +192,13 @@ export class Player {
     return this.backendLoading;
   }
 
+  // Whether the GPU is integrated, and the WebGL renderer when that had to decide, for the status readout.
+  detectGpu(name) {
+    let renderer = '';
+    this.sys.integrated = integratedGpu(name, () => (renderer = webglRenderer()));
+    this.sys.renderer = rendererName(renderer);
+  }
+
   // Adapter info for the popup before any device exists: no device, no weights.
   async probeAdapter() {
     if (this.backend || this.sys.gpu !== '-') return true;
@@ -201,9 +208,10 @@ export class Player {
       if (this.backend) return true;
       if (!adapter) return false;
       const info = adapter.info || {};
-      this.sys.gpu = info.description || [info.vendor, info.architecture].filter(Boolean).join(' ') || rendererName(webglRenderer());
+      const name = info.description || [info.vendor, info.architecture].filter(Boolean).join(' ');
+      this.sys.gpu = name || rendererName(webglRenderer());
       this.sys.f16 = adapter.features.has('shader-f16');
-      this.sys.integrated = isIntegrated(this.sys.gpu);
+      this.detectGpu(name);
       return true;
     } catch { return !!this.backend; }
   }
@@ -1280,7 +1288,8 @@ export class Player {
       ? `unavailable (${tEnglish('blocked_wasm')})` : 'not loaded');
     const hdr = this.firefox ? 'not in Firefox' : !this.sys.hdrOk ? 'display not HDR' : c.hdr ? (this.sys.hdrOn ? `on, peak ${c.hdrPeak}x` : 'failed, SDR') : 'off';
     const lines = [
-      `GPU: ${this.sys.gpu || 'unknown GPU'}${this.sys.integrated ? ' ⚠ INTEGRATED' : ''}`,
+      `GPU: ${this.sys.gpu || 'unknown GPU'}${this.sys.renderer && this.sys.renderer !== this.sys.gpu ? ` (WebGL: ${this.sys.renderer})` : ''}`
+        + `${this.sys.integrated ? ' ⚠ INTEGRATED' : ''}`,
       `engine: ${engine}`,
       `FG: ${c.fg ? 'on' : 'OFF'} · upscale: ${srState}`,
       `source: ${video?.videoWidth ? `${video.videoWidth}×${video.videoHeight}` : 'unknown'}`,
@@ -1307,7 +1316,7 @@ export class Player {
     const frameSize = this.spec || this.pictureInput;
     return {
       running: this.running,
-      gpu: this.sys.gpu, integrated: this.sys.integrated, f16: this.sys.f16,
+      gpu: this.sys.gpu, integrated: this.sys.integrated, renderer: this.sys.renderer, f16: this.sys.f16,
       engine: this.backend ? this.backend.class : null, blocked: this.blocked ? t('blocked_wasm') : null,
       fps: this.stats.fpsWin.length, factor: this.stats.factor,
       midMs: r ? +r.mid_cost_ms.toFixed(1) : 0, pairMs: r ? +r.pair_cost_ms.toFixed(1) : 0,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { EngineBackend, MODEL, LIGHT_MODEL, isIntegrated } = await import('../extension/src/engine.js');
+const { EngineBackend, MODEL, LIGHT_MODEL, isIntegrated, integratedGpu } = await import('../extension/src/engine.js');
 
 const backend = Object.assign(Object.create(EngineBackend.prototype),
   { name: 'GPU', adapters: { FIREFOX: false }, models: { [MODEL]: {}, [LIGHT_MODEL]: {} } });
@@ -111,4 +111,36 @@ test('a discrete Intel Arc is not integrated graphics', () => {
   assert.equal(isIntegrated('ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0), or similar'), false);
   assert.equal(isIntegrated('ANGLE (Intel, Intel(R) Arc(TM) Graphics Direct3D11 vs_5_0 ps_5_0), or similar'), true);
   assert.equal(isIntegrated('intel xe-lpg'), true);
+});
+
+test('AMD graphics inside a CPU are integrated, Radeon RX and Pro cards are not', () => {
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon(TM) 890M Graphics (0x0000150E) Direct3D11 vs_5_0 ps_5_0, D3D11)'), true);
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon(TM) 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)'), true);
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon(TM) 8060S Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'), true);
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)'), true);
+  assert.equal(isIntegrated('AMD Radeon 890M (radeonsi, gfx1150, ACO, DRM 3.59), or similar'), true);
+  assert.equal(isIntegrated('AMD Radeon Graphics (radeonsi, gfx1103_r1, ACO, DRM 3.57), or similar'), true);
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon RX 7600S Direct3D11 vs_5_0 ps_5_0, D3D11)'), false);
+  assert.equal(isIntegrated('ANGLE (AMD, AMD Radeon RX 7900 XTX (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)'), false);
+  assert.equal(isIntegrated('AMD Radeon Pro 5500M OpenGL Engine, or similar'), false);
+  assert.equal(isIntegrated('amd rdna-3'), false);
+});
+
+test("Chrome's vendor-only AMD name is settled by WebGL's renderer, and only by an AMD one", () => {
+  const gl = name => () => name;
+  const apu = gl('ANGLE (AMD, AMD Radeon(TM) 890M Graphics (0x0000150E) Direct3D11 vs_5_0 ps_5_0, D3D11)');
+  assert.equal(integratedGpu('amd rdna-3', apu), true);
+  assert.equal(integratedGpu('amd', apu), true);
+  assert.equal(integratedGpu('amd rdna-3', gl('ANGLE (AMD, AMD Radeon RX 7900 XTX Direct3D11 vs_5_0 ps_5_0, D3D11)')), false);
+  // two GPUs: WebGL on the Intel one says nothing about the AMD adapter WebGPU chose
+  assert.equal(integratedGpu('amd rdna-3', gl('ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)')), false);
+  assert.equal(integratedGpu('amd rdna-3', gl('')), false);
+  // a named product needs no second opinion
+  const never = () => { throw new Error('WebGL asked'); };
+  assert.equal(integratedGpu('AMD Radeon RX 7600', never), false);
+  assert.equal(integratedGpu('nvidia lovelace', never), false);
+  assert.equal(integratedGpu('intel gen-12lp', never), true);
+  // no adapter info (Firefox): WebGL decides, as before
+  assert.equal(integratedGpu('', gl('ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0), or similar')), true);
+  assert.equal(integratedGpu('', gl('ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar')), false);
 });

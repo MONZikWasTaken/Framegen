@@ -130,9 +130,22 @@ async function adapterName() {
 }
 
 // Discrete Intel Arc: Chrome names the architecture (gen-12hp, xe-2hpg), WebGL the card ("Arc(TM) A770"); the Arc
-// graphics inside a CPU carry no A or B model number.
-export const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
+// graphics inside a CPU carry no A or B model number. AMD's graphics inside a CPU are "Radeon(TM) Graphics" or a
+// number with M or S ("Radeon(TM) 890M Graphics", "Radeon 8060S"); its cards are "Radeon RX", "Radeon Pro" or a series.
+export const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon(\(tm\))? (\d{3,4}[ms]\b|graphics)|apu/i.test(name)
   && !/nvidia|geforce|rtx|gtx|radeon rx|gen-12hp|xe-?2?-?hpg|arc(\(tm\))? [ab]\d/i.test(name);
+
+// Whether the GPU named by the WebGPU adapter info is integrated. Without a name (Firefox) WebGL's renderer decides.
+// Chrome names an AMD GPU by vendor and architecture only ("amd rdna-3"), alike for an APU and a Radeon RX card, so
+// WebGL's renderer, which names the product, decides there too; with two GPUs it may name the other one, so only an
+// AMD renderer counts.
+export function integratedGpu(name, renderer = webglRenderer) {
+  if (!name) return isIntegrated(renderer());
+  if (isIntegrated(name)) return true;
+  if (!/^amd\b/i.test(name) || /radeon/i.test(name)) return false;
+  const gl = renderer();
+  return /\bamd\b|radeon/i.test(gl) && isIntegrated(gl);
+}
 
 // Firefox leaves the WebGPU adapter info empty; its WebGL renderer string names the vendor and a rounded model
 // ("..., or similar"), enough to tell an Intel GPU. With two GPUs WebGL may name the other one.
