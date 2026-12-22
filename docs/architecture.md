@@ -55,7 +55,10 @@ The extension ships FlyHighFG2 (`flyhighfg2.json`, `flyhighfg2.bin`, `graph2.jso
 stream its models:
 
 - an integrated GPU runs FlyHighFG2s and never loads FlyHighFG2. The GPU is told by its adapter name or, where the
-  adapter info is empty (Firefox), by the WebGL renderer string, whose vendor is also the name shown there;
+  adapter info is empty (Firefox) or names an AMD GPU by vendor and architecture only (Chrome), by the WebGL renderer
+  string, whose vendor is also the name shown in Firefox. AMD's integrated graphics differ too widely in speed for
+  the name to decide: where the auto stages (below) run they are timed as a card is, with both models loaded, and
+  they run FlyHighFG2s everywhere else;
 - a stream on the auto stages (below) opens with both, FlyHighFG2 first (`engine.streamLadder`): the warm-up walks
   the stages of the two together and runs FlyHighFG2s where FlyHighFG2 would step below the 480-line network
   FlyHighFG2s holds within the budget. Where it kept FlyHighFG2s for this GPU and frame size, the next stream there

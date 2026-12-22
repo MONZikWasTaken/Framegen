@@ -591,7 +591,7 @@
     "message": "Framegen：CORSに対応していないため動画を再読み込みしています"
   },
   "integrated_advice": {
-    "message": "ブラウザは内蔵GPU（{gpu}）を使用しています。Windowsの「設定」→「ディスプレイ」→「グラフィックス」でブラウザを「高パフォーマンス」に設定し、再起動してください。"
+    "message": "ブラウザは内蔵GPU（{gpu}）を使用しています。専用GPUも搭載している場合は、Windowsの「設定」→「ディスプレイ」→「グラフィックス」でブラウザを「高パフォーマンス」に設定し、再起動してください。"
   },
   "cors_unreadable": {
     "message": "Framegen：CORSの制限により動画を読み取れません"

@@ -130,9 +130,26 @@ async function adapterName() {
 }
 
 // Discrete Intel Arc: Chrome names the architecture (gen-12hp, xe-2hpg), WebGL the card ("Arc(TM) A770"); the Arc
-// graphics inside a CPU carry no A or B model number.
-export const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon\(tm\) graphics|apu/i.test(name)
+// graphics inside a CPU carry no A or B model number. AMD's graphics inside a CPU are "Radeon(TM) Graphics" or a
+// number with M or S ("Radeon(TM) 890M Graphics", "Radeon 8060S"); its cards are "Radeon RX", "Radeon Pro" or a series.
+export const isIntegrated = name => /intel|iris|uhd|graphics 6|vega|radeon(\(tm\))? (\d{3,4}[ms]\b|graphics)|apu/i.test(name)
   && !/nvidia|geforce|rtx|gtx|radeon rx|gen-12hp|xe-?2?-?hpg|arc(\(tm\))? [ab]\d/i.test(name);
+
+// Whether the GPU named by the WebGPU adapter info is integrated. Without a name (Firefox) WebGL's renderer decides.
+// Chrome names an AMD GPU by vendor and architecture only ("amd rdna-3"), alike for an APU and a Radeon RX card, so
+// WebGL's renderer, which names the product, decides there too; with two GPUs it may name the other one, so only an
+// AMD renderer counts.
+export function integratedGpu(name, renderer = webglRenderer) {
+  if (!name) return isIntegrated(renderer());
+  if (isIntegrated(name)) return true;
+  if (!/^amd\b/i.test(name) || /radeon/i.test(name)) return false;
+  const gl = renderer();
+  return /\bamd\b|radeon/i.test(gl) && isIntegrated(gl);
+}
+
+// AMD's graphics inside a CPU differ too widely in speed for the name to pick a model: the auto stages time them as
+// they time a card, and the name decides only where those stages do not run.
+export const timedIntegrated = name => /\bamd\b|radeon/i.test(name);
 
 // Firefox leaves the WebGPU adapter info empty; its WebGL renderer string names the vendor and a rounded model
 // ("..., or similar"), enough to tell an Intel GPU. With two GPUs WebGL may name the other one.
@@ -201,8 +218,9 @@ export class EngineBackend {
   // stages together, or FlyHighFG2s's alone where they kept it here (`spec.stage`); any other stream runs the model
   // they kept at this size, an integrated GPU FlyHighFG2s.
   modelsFor(spec) {
-    const kept = spec.integrated || spec.stage?.model === LIGHT_MODEL ? LIGHT_MODEL : MODEL;
-    const wanted = kept === MODEL && this.autoStage(spec) ? [MODEL, LIGHT_MODEL] : [kept];
+    const auto = this.autoStage(spec);
+    const kept = (spec.integrated && !auto) || spec.stage?.model === LIGHT_MODEL ? LIGHT_MODEL : MODEL;
+    const wanted = kept === MODEL && auto ? [MODEL, LIGHT_MODEL] : [kept];
     const loaded = wanted.filter(id => this.models[id]);
     return loaded.length ? loaded : [this.models[MODEL] ? MODEL : LIGHT_MODEL];
   }
@@ -265,9 +283,10 @@ export class EngineBackend {
   }
 
   // The auto stages (docs/architecture.md). Video mode keeps the exact render its cadence re-timing needs, `fixed`
-  // the rung for matched comparisons; Firefox and integrated GPUs would find every stage over the budget.
+  // the rung for matched comparisons; Firefox and integrated GPUs would find every stage over the budget, AMD's
+  // (`spec.timed`) aside.
   autoStage(spec) {
-    return !spec.fixed && !spec.integrated && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
+    return !spec.fixed && (!spec.integrated || spec.timed) && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
       && Math.max(spec.width, spec.height) > 960;
   }
 
