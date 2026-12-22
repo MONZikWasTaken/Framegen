@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { EngineBackend, MODEL, LIGHT_MODEL, isIntegrated, integratedGpu } = await import('../extension/src/engine.js');
+const { EngineBackend, MODEL, LIGHT_MODEL, isIntegrated, integratedGpu, timedIntegrated } =
+  await import('../extension/src/engine.js');
 
 const backend = Object.assign(Object.create(EngineBackend.prototype),
   { name: 'GPU', adapters: { FIREFOX: false }, models: { [MODEL]: {}, [LIGHT_MODEL]: {} } });
@@ -143,4 +144,23 @@ test("Chrome's vendor-only AMD name is settled by WebGL's renderer, and only by 
   // no adapter info (Firefox): WebGL decides, as before
   assert.equal(integratedGpu('', gl('ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0), or similar')), true);
   assert.equal(integratedGpu('', gl('ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar')), false);
+});
+
+test("AMD's integrated graphics are timed by the auto stages and run FlyHighFG2s where those do not run", () => {
+  const apu = (over = {}) => spec({ integrated: true, timed: true, ...over });
+  assert.equal(backend.autoStage(apu()), true);
+  assert.deepEqual(backend.modelsFor(apu()), [MODEL, LIGHT_MODEL]);
+  assert.deepEqual(backend.modelsFor(apu({ stage: kept(LIGHT_MODEL) })), [LIGHT_MODEL]);
+  for (const other of [{ res: 720 }, { video: true }, { fixed: true }, { width: 854, height: 480 }]) {
+    assert.equal(backend.autoStage(apu(other)), false);
+    assert.deepEqual(backend.modelsFor(apu(other)), [LIGHT_MODEL]);
+  }
+  const firefox = Object.assign(Object.create(EngineBackend.prototype), { name: 'GPU', adapters: { FIREFOX: true },
+    models: { [MODEL]: {}, [LIGHT_MODEL]: {} } });
+  assert.deepEqual(firefox.modelsFor(apu()), [LIGHT_MODEL]);
+  assert.equal(timedIntegrated('amd rdna-3'), true);
+  assert.equal(timedIntegrated('ANGLE (AMD, AMD Radeon(TM) 890M Graphics (0x0000150E) Direct3D11 vs_5_0 ps_5_0, D3D11)'), true);
+  assert.equal(timedIntegrated('AMD Radeon Graphics (radeonsi, gfx1103_r1, ACO, DRM 3.57), or similar'), true);
+  assert.equal(timedIntegrated('intel gen-12lp'), false);
+  assert.equal(timedIntegrated('ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)'), false);
 });

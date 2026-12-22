@@ -147,6 +147,10 @@ export function integratedGpu(name, renderer = webglRenderer) {
   return /\bamd\b|radeon/i.test(gl) && isIntegrated(gl);
 }
 
+// AMD's graphics inside a CPU differ too widely in speed for the name to pick a model: the auto stages time them as
+// they time a card, and the name decides only where those stages do not run.
+export const timedIntegrated = name => /\bamd\b|radeon/i.test(name);
+
 // Firefox leaves the WebGPU adapter info empty; its WebGL renderer string names the vendor and a rounded model
 // ("..., or similar"), enough to tell an Intel GPU. With two GPUs WebGL may name the other one.
 export function webglRenderer() {
@@ -214,8 +218,9 @@ export class EngineBackend {
   // stages together, or FlyHighFG2s's alone where they kept it here (`spec.stage`); any other stream runs the model
   // they kept at this size, an integrated GPU FlyHighFG2s.
   modelsFor(spec) {
-    const kept = spec.integrated || spec.stage?.model === LIGHT_MODEL ? LIGHT_MODEL : MODEL;
-    const wanted = kept === MODEL && this.autoStage(spec) ? [MODEL, LIGHT_MODEL] : [kept];
+    const auto = this.autoStage(spec);
+    const kept = (spec.integrated && !auto) || spec.stage?.model === LIGHT_MODEL ? LIGHT_MODEL : MODEL;
+    const wanted = kept === MODEL && auto ? [MODEL, LIGHT_MODEL] : [kept];
     const loaded = wanted.filter(id => this.models[id]);
     return loaded.length ? loaded : [this.models[MODEL] ? MODEL : LIGHT_MODEL];
   }
@@ -278,9 +283,10 @@ export class EngineBackend {
   }
 
   // The auto stages (docs/architecture.md). Video mode keeps the exact render its cadence re-timing needs, `fixed`
-  // the rung for matched comparisons; Firefox and integrated GPUs would find every stage over the budget.
+  // the rung for matched comparisons; Firefox and integrated GPUs would find every stage over the budget, AMD's
+  // (`spec.timed`) aside.
   autoStage(spec) {
-    return !spec.fixed && !spec.integrated && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
+    return !spec.fixed && (!spec.integrated || spec.timed) && !this.adapters.FIREFOX && spec.res === 480 && !spec.video
       && Math.max(spec.width, spec.height) > 960;
   }
 

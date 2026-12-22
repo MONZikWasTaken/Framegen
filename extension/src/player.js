@@ -3,7 +3,8 @@
 // present on each tick and what to generate for the coming ones (the engine's ARCHITECTURE.md, the Pacer). Everything
 // GPU-side lives on the backend's device: the stream's slots, the canvas, the upscaler.
 import { log } from './log.js';
-import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, integratedGpu, webglRenderer, rendererName } from './engine.js';
+import { loadEngine, tuneStore, stageStore, SIZES, MODEL, LIGHT_MODEL, integratedGpu, timedIntegrated, webglRenderer,
+  rendererName } from './engine.js';
 import { makeReadable, isCorsError, framesReadable } from './capture.js';
 import { Presenter } from './present.js';
 import { Profiles } from './profiles.js';
@@ -81,7 +82,7 @@ export class Player {
     this.kernelsReady = null;
     this.interpolationReady = false;
     this.blocked = null;
-    this.sys = { gpu: '-', f16: false, integrated: false, renderer: '', hdrOk: false, hdrOn: false };
+    this.sys = { gpu: '-', f16: false, integrated: false, timed: false, renderer: '', hdrOk: false, hdrOn: false };
     // Firefox shows a float canvas through the CPU (present.js): HDR there stalls the page
     this.firefox = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
     try { this.sys.hdrOk = !this.firefox && !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches); } catch { /* no media queries */ }
@@ -196,6 +197,7 @@ export class Player {
   detectGpu(name) {
     let renderer = '';
     this.sys.integrated = integratedGpu(name, () => (renderer = webglRenderer()));
+    this.sys.timed = this.sys.integrated && timedIntegrated(name || renderer);
     this.sys.renderer = rendererName(renderer);
   }
 
@@ -216,14 +218,17 @@ export class Player {
     } catch { return !!this.backend; }
   }
 
-  // An integrated GPU loads FlyHighFG2s only and Firefox FlyHighFG2 only. Chromium loads both: a ladder stream needs
-  // them when it opens, and the quality and the frame size that decide whether a stream runs the auto stages change
-  // without a new page.
+  // An integrated GPU loads FlyHighFG2s only and Firefox FlyHighFG2 only. Chromium loads both, on an integrated GPU
+  // the auto stages time too: a ladder stream needs them when it opens, and the quality and the frame size that decide
+  // whether a stream runs the auto stages change without a new page.
   prepareInterpolation(backend) {
     if (!this.kernelsReady) {
       this.kernelsReady = Promise.all([tuneStore.loaded ? null : tuneStore.load(), stageStore.loaded ? null : stageStore.load()])
-        .then(() => Promise.all([this.sys.integrated ? null : backend.loadModel(MODEL),
-          this.sys.integrated || !backend.adapters.FIREFOX ? backend.loadModel(LIGHT_MODEL) : null]))
+        .then(() => {
+          const full = !this.sys.integrated || (this.sys.timed && !backend.adapters.FIREFOX);
+          return Promise.all([full ? backend.loadModel(MODEL) : null,
+            this.sys.integrated || !backend.adapters.FIREFOX ? backend.loadModel(LIGHT_MODEL) : null]);
+        })
         .then(() => backend.precompile((done, total) => {
           if (this.isPreparing) this.notices.setHud(t('starting_kernels', { done, total }), true);
         }).catch(e => log('precompile', e)))
@@ -290,6 +295,7 @@ export class Player {
     const c = this.cfg;
     const spec = { width, height, res: c.res, repair: this.repairLevel(), render: c.renderCubic ? 'bicubic' : 'bilinear',
       guard: !!c.guard, video: this.videoMode(), held: this.heldFrames(), integrated: this.sys.integrated,
+      timed: this.sys.timed,
       budgetMs: this.benchBudgetMs, tune: null };
     const key = this.backend.stageKey(spec);
     spec.stage = stageStore.get(key);

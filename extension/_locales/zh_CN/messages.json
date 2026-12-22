@@ -591,7 +591,7 @@
     "message": "Framegen：视频缺少 CORS 支持，正在重新加载"
   },
   "integrated_advice": {
-    "message": "浏览器正在使用集成 GPU（{gpu}），因此 Framegen 使用轻量模型。如果这台电脑还有独立 GPU，请在 Windows“设置 → 显示 → 图形”中将浏览器设为“高性能”，然后重启浏览器。"
+    "message": "浏览器正在使用集成 GPU（{gpu}）。如果这台电脑还有独立 GPU，请在 Windows“设置 → 显示 → 图形”中将浏览器设为“高性能”，然后重启浏览器。"
   },
   "cors_unreadable": {
     "message": "Framegen：因 CORS 限制无法读取视频"
