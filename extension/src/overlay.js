@@ -1,3 +1,6 @@
+// The only browser that stalls on a covered video (Overlay.blendCovered) is Firefox on Windows.
+const stallsOnCovered = video => typeof video.mozPaintedFrames === 'number' && /windows/i.test(navigator.userAgent);
+
 // The overlay canvas: a sibling of the <video> with a modest z-index (above the video, below the site's controls), sized
 // and placed like the video and mirroring its object-fit, so the browser applies the same fit and crop to our frame.
 export class Overlay {
@@ -46,9 +49,9 @@ export class Overlay {
   }
 
   // Firefox on Windows keeps showing the covered video through a DirectComposition swap chain of its own, and the whole
-  // window stands still for two or three refreshes at each of its frames: at 165 Hz over a 24 fps video about 110 of 165
-  // presents reached the screen. A blended video is drawn with the page instead. Lighten over the player's black leaves
-  // the picture as it is, and the canvas covers it anyway.
+  // window misses refreshes around its frames: at 165 Hz over a 1080p 24 fps video about 110 of 165 presents reached the
+  // screen, over a 480p one about 145. A blended video is drawn with the page instead. Lighten over the player's black
+  // leaves the picture as it is, and the canvas covers it anyway.
   blendCovered() {
     const video = this.visible ? this.video : null;
     if (this.blended && this.blended.video !== video) {
@@ -56,7 +59,9 @@ export class Overlay {
       if (last.style.mixBlendMode === 'lighten') last.style.mixBlendMode = inline;
       this.blended = null;
     }
-    if (!video || this.blended || typeof video.mozPaintedFrames !== 'number') return;
+    if (!video || !stallsOnCovered(video)) return;
+    // a site that rewrites the video's style takes the blend away: it is set again at the next layout
+    if (this.blended && video.style.mixBlendMode === 'lighten') return;
     if (getComputedStyle(video).mixBlendMode !== 'normal') return;
     this.blended = { video, inline: video.style.mixBlendMode };
     video.style.mixBlendMode = 'lighten';

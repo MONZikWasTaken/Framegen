@@ -6,6 +6,10 @@ import { Overlay } from '../extension/src/overlay.js';
 
 globalThis.getComputedStyle = el => ({ mixBlendMode: el.style.mixBlendMode || el.sheet || 'normal' });
 
+const system = userAgent => Object.defineProperty(globalThis, 'navigator', { value: { userAgent }, configurable: true });
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0';
+system(WINDOWS);
+
 const video = (props = {}) => ({ style: { mixBlendMode: '' }, mozPaintedFrames: 0, ...props });
 function fixture(v) {
   const overlay = new Overlay({ log() {} });
@@ -35,6 +39,29 @@ test('another video takes the blend over', () => {
   assert.equal(second.style.mixBlendMode, 'lighten');
 });
 
+test('a blend the site wiped is set again, and its new inline value comes back', () => {
+  for (const inline of ['', 'normal']) {
+    const v = video(), overlay = fixture(v);
+    overlay.reveal();
+    v.style.mixBlendMode = inline;
+    overlay.blendCovered();
+    assert.equal(v.style.mixBlendMode, 'lighten');
+    overlay.passthrough();
+    assert.equal(v.style.mixBlendMode, inline);
+  }
+});
+
+test('Firefox on other systems is left alone', () => {
+  for (const ua of ['Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0']) {
+    system(ua);
+    const v = video();
+    fixture(v).reveal();
+    assert.equal(v.style.mixBlendMode, '');
+  }
+  system(WINDOWS);
+});
+
 test('other browsers and the site\'s own blend mode are left alone', () => {
   const chromium = video({ mozPaintedFrames: undefined });
   fixture(chromium).reveal();
@@ -47,6 +74,8 @@ test('other browsers and the site\'s own blend mode are left alone', () => {
   const v = video(), overlay = fixture(v);
   overlay.reveal();
   v.style.mixBlendMode = 'screen';
+  overlay.blendCovered();
+  assert.equal(v.style.mixBlendMode, 'screen');
   overlay.passthrough();
   assert.equal(v.style.mixBlendMode, 'screen');
 });
