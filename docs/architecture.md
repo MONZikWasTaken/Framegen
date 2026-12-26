@@ -37,6 +37,11 @@ The canvas takes the browser's preferred format. Firefox shows a canvas straight
 100 ms when presents come close together. The player counts those stalls: six within three seconds turn on the Pacer's
 `min_present_interval_ms` (7) and keep the GPU polled (`ReadbackNudge.hold`) while the video plays.
 
+Firefox on Windows appears to show the covered `<video>` through a DirectComposition swap chain of its own (inferred from
+its preferences), and the window misses refreshes around its frames. While the canvas covers the video,
+`Overlay.blendCovered` sets `mix-blend-mode: lighten` on it, which stops that, and sets it again at the next layout when
+the site rewrites the video's style. Other systems and browsers are left alone.
+
 ## Over the site's player
 
 The canvas lies right after the `<video>` in its parent, at `z-index` 2 or the video's own when that is higher.

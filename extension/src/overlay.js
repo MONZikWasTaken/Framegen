@@ -1,3 +1,6 @@
+// The only browser seen to stall on a covered video (Overlay.blendCovered) is Firefox on Windows.
+const stallsOnCovered = video => typeof video.mozPaintedFrames === 'number' && /windows/i.test(navigator.userAgent);
+
 // The overlay canvas: a sibling of the <video> with a modest z-index (above the video, below the site's controls), sized
 // and placed like the video and mirroring its object-fit, so the browser applies the same fit and crop to our frame.
 export class Overlay {
@@ -13,6 +16,8 @@ export class Overlay {
     this.sourceHeight = 0;
     this.onClick = null;
     this.onDblClick = null;
+    this.video = null;
+    this.blended = null;
   }
 
   get width() { return this.canvas ? this.canvas.width : 0; }
@@ -43,10 +48,30 @@ export class Overlay {
     this.layer(getComputedStyle(video).zIndex);
   }
 
+  // Firefox on Windows appears to keep showing the covered video through a DirectComposition swap chain of its own (its
+  // preferences say so, we did not look inside), and the whole window misses refreshes around its frames: at 165 Hz over
+  // a 1080p 24 fps video about 110 of 165 presents reached the screen, over a 480p one about 145. Blending the video
+  // stops that. Lighten over the player's black leaves the picture as it is, and the canvas covers it anyway.
+  blendCovered() {
+    const video = this.visible ? this.video : null;
+    if (this.blended && this.blended.video !== video) {
+      const { video: last, inline } = this.blended;
+      if (last.style.mixBlendMode === 'lighten') last.style.mixBlendMode = inline;
+      this.blended = null;
+    }
+    if (!video || !stallsOnCovered(video)) return;
+    // a site that rewrites the video's style takes the blend away: it is set again at the next layout
+    if (this.blended && video.style.mixBlendMode === 'lighten') return;
+    if (getComputedStyle(video).mixBlendMode !== 'normal') return;
+    this.blended = { video, inline: video.style.mixBlendMode };
+    video.style.mixBlendMode = 'lighten';
+  }
+
   // Returns whether the fit, its support or the source size changed: frames queued for the old geometry are stale.
   position(video, rectIn, { needsCanvas, debug, maxWidth = 1920, maxHeight = 1080 }) {
     const canvas = this.canvas;
     if (!canvas || !video?.isConnected || !video.parentElement) return false;
+    this.video = video;
     if (canvas.parentElement !== video.parentElement) video.parentElement.insertBefore(canvas, video.nextSibling);
     const r = rectIn || video.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return false;
@@ -119,6 +144,7 @@ export class Overlay {
       bh = Math.round(bh * cap);
       if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     }
+    this.blendCovered();
     return changed;
   }
 
@@ -126,6 +152,7 @@ export class Overlay {
     if (!this.canvas) return;
     this.canvas.style.opacity = '0';
     this.canvas.style.display = 'block';
+    this.blendCovered();
   }
 
   // Revealed only once pixels exist, so there is no black flash, and at once: the first frame drawn is the one the
@@ -136,6 +163,7 @@ export class Overlay {
     c.style.transition = 'none';
     c.style.visibility = 'visible';
     c.style.opacity = '1';
+    this.blendCovered();
   }
 
   // No fade: a fade would blend the previous stream's last frame over the new one for 250 ms.
@@ -146,6 +174,7 @@ export class Overlay {
     c.style.opacity = '0';
     c.style.visibility = 'hidden';
     c.style.pointerEvents = 'none';
+    this.blendCovered();
   }
 
   // Native passthrough: the browser's own compositor shows the video; the canvas stays in the DOM, invisible.
@@ -155,6 +184,7 @@ export class Overlay {
     c.style.opacity = '0';
     c.style.visibility = 'hidden';
     c.style.pointerEvents = 'none';
+    this.blendCovered();
   }
 
   // Fade out, then release the layer; the raw video underneath is identical.
@@ -162,6 +192,7 @@ export class Overlay {
     const c = this.canvas;
     if (!c) return;
     c.style.opacity = '0';
+    this.blendCovered();
     setTimeout(() => { if (stillStopped() && this.canvas) this.canvas.style.display = 'none'; }, 260);
   }
 
