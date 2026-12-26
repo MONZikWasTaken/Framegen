@@ -1,4 +1,4 @@
-// The only browser that stalls on a covered video (Overlay.blendCovered) is Firefox on Windows.
+// The only browser seen to stall on a covered video (Overlay.blendCovered) is Firefox on Windows.
 const stallsOnCovered = video => typeof video.mozPaintedFrames === 'number' && /windows/i.test(navigator.userAgent);
 
 // The overlay canvas: a sibling of the <video> with a modest z-index (above the video, below the site's controls), sized
@@ -48,10 +48,10 @@ export class Overlay {
     this.layer(getComputedStyle(video).zIndex);
   }
 
-  // Firefox on Windows keeps showing the covered video through a DirectComposition swap chain of its own, and the whole
-  // window misses refreshes around its frames: at 165 Hz over a 1080p 24 fps video about 110 of 165 presents reached the
-  // screen, over a 480p one about 145. A blended video is drawn with the page instead. Lighten over the player's black
-  // leaves the picture as it is, and the canvas covers it anyway.
+  // Firefox on Windows appears to keep showing the covered video through a DirectComposition swap chain of its own (its
+  // preferences say so, we did not look inside), and the whole window misses refreshes around its frames: at 165 Hz over
+  // a 1080p 24 fps video about 110 of 165 presents reached the screen, over a 480p one about 145. Blending the video
+  // stops that. Lighten over the player's black leaves the picture as it is, and the canvas covers it anyway.
   blendCovered() {
     const video = this.visible ? this.video : null;
     if (this.blended && this.blended.video !== video) {

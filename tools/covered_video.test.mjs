@@ -51,6 +51,35 @@ test('a blend the site wiped is set again, and its new inline value comes back',
   }
 });
 
+test('a layout sets the wiped blend again and moves it to a new video', () => {
+  globalThis.devicePixelRatio = 1;
+  const rect = { left: 0, top: 0, width: 1280, height: 720 };
+  const parentElement = { insertBefore() {} };
+  const placed = () => video({ isConnected: true, parentElement, videoWidth: 1280, videoHeight: 720,
+    getBoundingClientRect: () => rect });
+  const first = placed(), second = placed(), overlay = fixture(null);
+  Object.assign(overlay.canvas, { parentElement, getBoundingClientRect: () => rect });
+  const layout = v => overlay.position(v, null, { needsCanvas: true });
+
+  layout(first);
+  assert.equal(first.style.mixBlendMode, '', 'nothing is drawn yet');
+  overlay.reveal();
+  assert.equal(first.style.mixBlendMode, 'lighten');
+  first.style.mixBlendMode = '';
+  layout(first);
+  assert.equal(first.style.mixBlendMode, 'lighten');
+  layout(second);
+  assert.equal(first.style.mixBlendMode, '');
+  assert.equal(second.style.mixBlendMode, 'lighten');
+});
+
+test('stopping gives the video its own blend back at once', () => {
+  const v = video(), overlay = fixture(v);
+  overlay.reveal();
+  overlay.fadeOut(() => false);
+  assert.equal(v.style.mixBlendMode, '');
+});
+
 test('Firefox on other systems is left alone', () => {
   for (const ua of ['Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0',
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0']) {
