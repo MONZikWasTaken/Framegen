@@ -1,5 +1,7 @@
 // The overlay canvas: a sibling of the <video> with a modest z-index (above the video, below the site's controls), sized
 // and placed like the video and mirroring its object-fit, so the browser applies the same fit and crop to our frame.
+import { isXPlayer } from './sites.js';
+
 export class Overlay {
   constructor({ log }) {
     this.log = log;
@@ -33,14 +35,14 @@ export class Overlay {
 
   // Above the video and, unless `low`, above plain layers the site puts over it. A site may lift its video past our usual
   // level, and a canvas under the video shows nothing.
-  layer(videoZ) {
-    const z = this.low ? videoZ : String(Math.max(2, parseInt(videoZ, 10) || 0));
+  layer(videoZ, video) {
+    const z = this.low || isXPlayer(video) ? videoZ : String(Math.max(2, parseInt(videoZ, 10) || 0));
     if (this.canvas && this.canvas.style.zIndex !== z) this.canvas.style.zIndex = z;
   }
 
   setLow(video, low) {
     this.low = low;
-    this.layer(getComputedStyle(video).zIndex);
+    this.layer(getComputedStyle(video).zIndex, video);
   }
 
   // Returns whether the fit, its support or the source size changed: frames queued for the old geometry are stale.
@@ -70,7 +72,7 @@ export class Overlay {
     if (fit === 'scale-down' && sourceWidth && sourceHeight) {
       fit = sourceWidth <= boxW && sourceHeight <= boxH ? 'none' : 'contain';
     }
-    this.layer(style.zIndex);
+    this.layer(style.zIndex, video);
     canvas.style.objectFit = fit;
     canvas.style.objectPosition = style.objectPosition;
     canvas.style.transform = style.transform;
