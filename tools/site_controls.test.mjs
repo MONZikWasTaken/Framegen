@@ -73,12 +73,34 @@ test('our bar waits for a few looks, gives way for good to a site bar, and the c
   assert.equal(site.needOurs({}, overlay, rect, true, 0), false);
   assert.equal(overlay.canvas.style.zIndex, '2', 'no better there: back on top');
 
-  overlay.layer('7');
+  overlay.layer('7', video);
   assert.equal(overlay.canvas.style.zIndex, '7', 'never under a video the site lifted');
-  overlay.layer('1');
+  overlay.layer('1', video);
   assert.equal(overlay.canvas.style.zIndex, '2');
   delete globalThis.document;
   delete globalThis.getComputedStyle;
+});
+
+test('X player controls stay above the canvas even before the first hover', async () => {
+  const { Overlay } = await import('../extension/src/overlay.js');
+  const { usesSiteControls } = await import('../extension/src/sites.js');
+  const overlay = new Overlay({});
+  overlay.canvas = { style: {} };
+  const previous = globalThis.location;
+  try {
+    for (const [hostname, matches, expected] of [
+      ['x.com', true, true], ['x.com', false, false], ['notx.com', true, false],
+    ]) {
+      globalThis.location = { hostname };
+      const video = { matches: selector => matches &&
+        selector === '[data-testid="videoPlayer"] [data-testid="videoComponent"] video' };
+      overlay.layer('auto', video);
+      assert.equal(overlay.canvas.style.zIndex, expected ? 'auto' : '2');
+      assert.equal(usesSiteControls(video), expected);
+    }
+  } finally {
+    globalThis.location = previous;
+  }
 });
 
 test('the controls are looked for in the part of the video its frame shows', () => {

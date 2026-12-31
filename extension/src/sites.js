@@ -5,9 +5,15 @@
 // (jut.su-style players put their bar below the canvas) ours are the only usable controls.
 export const SITE_CONTROLS_OK = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|twitch\.tv|kick\.com)$/.test(location.hostname);
 
-// The main Niconico watch player keeps its own controls above the overlay.
+// X paints its controls in a later sibling at z-index 0. Keep the canvas
+// beside the video at its own level even before hover detection runs.
+export function isXPlayer(video) {
+  return /(^|\.)x\.com$/.test(location.hostname) &&
+    video.matches('[data-testid="videoPlayer"] [data-testid="videoComponent"] video');
+}
+
 export function usesSiteControls(video) {
-  return SITE_CONTROLS_OK || (
+  return SITE_CONTROLS_OK || isXPlayer(video) || (
     location.hostname === 'www.nicovideo.jp' &&
     location.pathname.startsWith('/watch/') &&
     video.matches('[data-name="stage"] [data-name="content"] > video[data-name="video-content"]')
