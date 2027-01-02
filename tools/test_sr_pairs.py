@@ -40,6 +40,18 @@ class PairTests(unittest.TestCase):
         np.testing.assert_array_equal(hr, self.frame)
         np.testing.assert_array_equal(lr, cv2.resize(hr, (6, 4), interpolation=cv2.INTER_AREA))
 
+    def test_compression_only_changes_low_resolution_input(self):
+        out = self.root / "compressed"
+        with self.assertRaises(ValueError):
+            build(self.src, out, {"pan"}, 101)
+        build(self.src, out, {"pan"}, 40)
+        manifest = json.loads((out / "manifest.json").read_text())
+        self.assertEqual(manifest["jpeg_quality"], 40)
+        item = manifest["pairs"][0]
+        np.testing.assert_array_equal(cv2.imread(str(out / item["hr"])), self.frame)
+        clean = cv2.resize(self.frame, (6, 4), interpolation=cv2.INTER_AREA)
+        self.assertFalse(np.array_equal(clean, cv2.imread(str(out / item["lr"]))))
+
     def test_rejects_leaks_and_bad_splits_without_publishing(self):
         out = self.root / "pairs"
         for invalid in (set(), {"missing"}, {"pan", "zoom"}):

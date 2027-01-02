@@ -33,12 +33,14 @@ python -m http.server 8000 --bind 127.0.0.1
 
 The output directory must be new. The builder scans recursively, ignores `*_mask.png`, deduplicates exact frames
 and rejects identical reference pixels across splits. The manifest pairs each original HR target with a 2× area
-downsample (LR input). Train on `split: train` only; the builder does not change weights.
+downsample (LR input). For a separate compression stress set, repeat with a new output directory and
+`--jpeg-quality 40` or `--jpeg-quality 75`. Only the LR input makes a JPEG round trip. This is a spatial
+compression proxy, not a temporal video codec. Train on `split: train` only; the builder does not change weights.
 
 Open `http://127.0.0.1:8000/web/sr_quality.html?pairs=../.bench/sr-pairs/manifest.json` with WebGPU and shader-f16.
 The paired mode uses the extension's shipped TinySR weights and ungraded Presenter for both TinySR and bilinear
 output. It reports per-test-frame RGB PSNR (dB) and global grayscale SSIM, plus arithmetic means in
-`window.__benchResult`. Exact matches have infinite PSNR. This measures reconstruction of clean downscales,
+`window.__benchResult`. Exact matches have infinite PSNR. This measures reconstruction of downscales,
 not temporal quality or whether training improved the model. Keep the test sources fixed across comparisons.
 
 ## Repo layout
